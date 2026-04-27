@@ -70,6 +70,14 @@ SUPERVISOR_GRACE_SECS=60    # countdown before terminate
 2. Implement `<name>_create`, `<name>_terminate`, `<name>_ssh`, `<name>_status`, `<name>_logs`. Optionally `<name>_tunnel`.
 3. `<name>_supervise` and `<name>_spend` can be one-liners that call the shared `supervise_loop` and `compute_spend_today`.
 
+## End-to-end setup guides
+
+- [Termius mobile setup](docs/setup-termius.md) — Android phone → Tailscale → Mac → tmux workspaces. Supervise the pod and drop into your agent from your phone.
+- [Cline setup](docs/setup-cline.md) — VS Code extension pointed at the vLLM endpoint. Settings-only, works out of the box.
+- [Cost analysis: $100/month with 27B](docs/cost-analysis.md) — how to size the budget, why these GPU/model choices, when self-hosted stops winning.
+
+The Pi coding agent (https://shittycodingagent.ai) is configured at `~/.pi/agent/models.json` to point at the same Tailscale endpoint Cline uses. A standalone blog post covers the end-to-end Pi setup (tracked separately).
+
 ## Known gotchas
 
 See `spec/project.yaml` `gotchas:` for the full list, and `docs/VAST_AUTOMATION_LESSONS.md` / `docs/H100_A100_FIXES.md` for vendor-specific war stories.
