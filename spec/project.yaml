@@ -1,0 +1,100 @@
+version: 1
+
+project:
+  name: hopper
+  repo: hopper
+  summary: Multi-vendor GPU rental harness — provisions a vLLM pod on Vast.ai or RunPod, exposes it over Tailscale, kills it when the daily budget is spent.
+
+vision:
+  purpose: >
+    Personal infrastructure for running large open-weight coding models cheaply.
+    Rents a GPU by the hour, runs vLLM on it, gives you a stable Tailscale
+    hostname (vllm-qwen27b-vast:8000) that any OpenAI-compatible client can
+    consume — phone, laptop, agent harness, raw curl. Watches the cost and
+    terminates before you overspend.
+  target_users: >
+    Just me, for now. Anyone running expensive inference workloads who wants
+    reproducible per-vendor configs and a hard daily-spend cap.
+  valuable_means:
+    - One CLI works across vendors — gpu.sh vast create, gpu.sh runpod create
+    - Profiles capture per-model + per-GPU configs so spike benchmarks are reproducible
+    - Tailscale-based access means no fragile SSH tunnels for each new pod
+    - Supervise mode caps daily $/hours and terminates with a grace countdown
+  direction: >
+    Stay narrow. The repo's contract is "give me a Tailscale hostname serving
+    OpenAI-compatible inference, don't let it cost more than $X/day." Anything
+    that consumes that endpoint (agent harnesses, prompt routers, IDEs) lives
+    elsewhere.
+
+architecture:
+  overview: >
+    Thin dispatcher (gpu.sh) routes <vendor> <command> to vendor modules in
+    src/vendors/. Vendor-agnostic primitives (env loading, spend tracking,
+    tunnel management, the supervise loop) live in src/lib/gpu-common.sh.
+    Adding a new vendor means defining <vendor>_<command> functions for
+    create, ssh, terminate, status, logs, and (optionally) tunnel.
+  structure:
+    src/gpu.sh: Multi-vendor dispatcher; resolves <vendor> and routes to <vendor>_<command>
+    src/lib/gpu-common.sh: Shared primitives — env, spend log, supervise loop, tunnel mgmt
+    src/vendors/runpod.sh: RunPod-specific create/ssh/terminate/status via runpodctl + GraphQL
+    src/vendors/vast.sh: Vast.ai-specific create/ssh/terminate/status/search via vastai CLI
+    src/profiles/*.env: Per-model + per-host configs (qwen3.6-27b-4b on a100/h100/vast)
+    src/setup-vllm.sh: Runs on the pod; installs vLLM, brings up Tailscale, starts the server
+    src/remote-session.sh: Mac-side helper for named tmux workspaces over Tailscale (mobile dev)
+    docs/: Vendor-specific runbooks (Vast bugs, H100/A100 vLLM quirks)
+
+contract:
+  output: A stable Tailscale hostname (default $TAILSCALE_HOSTNAME) serving OpenAI-compatible vLLM at :8000.
+  budget: Hard cap via DAILY_BUDGET ($/day) and optional DAILY_HOURS. Supervisor terminates on cap with SUPERVISOR_GRACE_SECS countdown (default 60s).
+  state: ~/.workflows/-/.spend-log accumulates pod uptime × rate; survives across pod create/destroy cycles. ~/.workflows/-/.last-pod-id tracks the active instance.
+
+gotchas:
+  - Vast CLI gpu_ram>=N filter silently returns 0 results when matches exist. Use gpu.sh vast search for local Python filtering instead.
+  - Vast 'vastai create instance --ssh' provisions but does not start the instance. Must call 'vastai start instance <id>' explicitly. Undocumented in CLI help.
+  - Vast 'vastai destroy instance' prompts interactively by default. Pipe 'yes |' to auto-confirm.
+  - Vast accounts and instances are separate namespaces — SSH keys do NOT auto-attach to new pods. Must register via 'vastai create ssh-key' or 'vastai attach ssh' per instance.
+  - EXIT traps with single-quoted lazy expansion fail under 'set -u' after local vars go out of scope. Bake instance IDs into trap strings via double quotes.
+  - Fresh Vast pods need ~15min for image pulls and ~5min for SSH binding. Original 5min/2.5min timeouts caused wait_for_ssh to abort prematurely.
+  - On RunPod's pytorch 2.4 image (CUDA<12.6), vLLM needs --gdn-prefill-backend triton or it fails on Hopper/Ampere. Set via VLLM_EXTRA_ARGS in the profile.
+  - Local volumes are host-locked. If the Vast host gets reclaimed, the volume goes with it. Network volumes are host-independent but cost more.
+  - The supervise loop is cost/hours-only by design. It does NOT auto-recreate spot-interrupted pods or restart vLLM on health failure. Health recovery was deliberately dropped — out of scope for this repo's "watch the budget" contract.
+
+tech_stack:
+  - bash
+  - python3
+  - vllm
+  - tailscale
+  - vastai (Vast.ai CLI)
+  - runpodctl (RunPod CLI)
+  - awk (spend math)
+
+learnings:
+  - id: vendor-dispatcher-via-function-naming
+    learned: 2026-04-27
+    rule: >
+      The dispatcher in gpu.sh routes by name — gpu.sh <vendor> <cmd> calls
+      <vendor>_<cmd> via bash function indirection. No registry, no plugin
+      manifest. Adding a new vendor is just dropping vendors/<name>.sh that
+      defines the contract functions. Keep this pattern; it scales without
+      framework.
+  - id: supervise-is-cost-only
+    learned: 2026-04-27
+    rule: >
+      The shared supervise_loop in lib/gpu-common.sh enforces $/day and hours/day
+      caps with a grace-period countdown. It does NOT do health recovery.
+      Recovery (auto-recreate on spot interruption, restart vLLM on failure) is
+      a separate concern that complicates the loop and isn't always wanted —
+      keep them separate.
+  - id: spend-log-vendor-agnostic
+    learned: 2026-04-27
+    rule: >
+      record_spend_start accepts an explicit rate argument so vendors with their
+      own pricing APIs (Vast's dph_total, RunPod's costPerHr) can record without
+      forking the spend log. compute_spend_today is pod-id-keyed, so mixed-vendor
+      spend logs work transparently.
+
+defaults:
+  poll_secs: 30
+  grace_secs: 60
+  budget: 5
+  hours_cap: ""
