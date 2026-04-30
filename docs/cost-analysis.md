@@ -1,19 +1,19 @@
 # Cost analysis: $100/month with Qwen3.6-27B
 
-A worked example of staying under $100/month for personal coding-agent inference using Qwen3.6-27B-AWQ-INT4 on rented GPUs. Numbers below reflect Vast.ai marketplace prices observed in **April 2026** — re-do the math when you're reading this; Vast prices drift weekly.
+A worked example of staying under $100/month for personal coding-agent inference using Qwen3.6-27B-AWQ-INT4 on rented GPUs. Numbers below reflect Vast.ai marketplace prices observed in **April 2026**. Re-do the math when you're reading this; Vast prices drift weekly.
 
 ## The bottom line
 
 **~5 hours/day of active GPU time on Vast.ai A100 SXM4 80GB at ~$0.60/hr = $90/month.**
 
-That's the budget. Everything below is how to actually hit it.
+That's the budget. Everything below is how to hit it.
 
 ## Assumptions
 
 | Variable | Value | Source |
 |---|---|---|
 | Model | Qwen3.6-27B-AWQ-INT4 | Best 27B coding model as of April 2026 (vendor 77.2% SWE-bench) |
-| GPU | A100 SXM4 80GB | Cheapest GPU that fits the model + 65k context comfortably |
+| GPU | A100 SXM4 80GB | Cheapest GPU that fits the model + 65k context without thrashing |
 | Vendor | Vast.ai | Marketplace pricing beats RunPod by ~30% for A100 SXM4 |
 | Price | $0.55–0.70/hr | Vast offers vary; verified in scripts spike sessions |
 | Active hours | 5/day | Personal coding sessions, not 24/7 inference |
@@ -33,16 +33,16 @@ That's the budget. Everything below is how to actually hit it.
 
 - **A40 48GB** is cheaper (~$0.40/hr) but the 27B model + 65k context just barely fits, and prefill is slower. Workable for short sessions, painful for long ones.
 - **H100 80GB** is faster (~150 tok/s) but $1.50–3.00/hr. Worth it for batch jobs or when you're paying by the request, not by the hour.
-- **A100 SXM4 80GB** is the sweet spot: 8× A40's cost for ~2× the speed isn't worth it, but A100's 1.5× cost for 1.3× speed *plus* the 80GB headroom makes long context comfortable.
+- **A100 SXM4 80GB** hits the right tradeoff: 8× A40's cost for ~2× the speed isn't worth it, but A100's 1.5× cost for 1.3× speed *plus* the 80GB headroom means long context stops being a concern.
 
 ### Why Vast.ai (not RunPod)
 
-- **RunPod** is reliable, has good tooling, and runs ~$0.69/hr for equivalent A100. Better for production-style use.
-- **Vast.ai** is a marketplace — same hardware can be 30% cheaper, but the platform has rough edges (see `VAST_AUTOMATION_LESSONS.md` for the catalog of 13 bugs). For personal use where you can absorb the occasional "host got reclaimed" moment, the savings compound.
+- **RunPod** is reliable and predictable at ~$0.69/hr for equivalent A100. Better for production-style use.
+- **Vast.ai** is a marketplace: same hardware can be 30% cheaper, but the platform has rough edges (see `VAST_AUTOMATION_LESSONS.md` for the catalog of 13 bugs). For personal use where you can absorb the occasional "host got reclaimed" moment, the 30% stacks up fast.
 
 If you spend less than 3 hours/day, RunPod's reliability is probably worth the 30% premium. Above that, Vast wins on cost even with the friction.
 
-## How to actually stay under budget
+## How to stay under budget
 
 The supervisor enforces this automatically. In your shell:
 
@@ -51,7 +51,7 @@ DAILY_BUDGET=3 DAILY_HOURS=5 ./src/gpu.sh vast supervise
 ```
 
 - `DAILY_BUDGET=3` caps spend at $3/day = $90/month.
-- `DAILY_HOURS=5` is a belt-and-suspenders cap — even if Vast's price goes up, you won't run more than 5 hours.
+- `DAILY_HOURS=5` is a belt-and-suspenders cap. Even if Vast's price goes up, you won't run more than 5 hours.
 - `SUPERVISOR_GRACE_SECS=60` (default) gives you a one-minute warning before terminate.
 
 Both caps are checked every `SUPERVISOR_POLL_SECS` (default 30s). The first cap to trip wins.
