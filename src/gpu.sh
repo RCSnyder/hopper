@@ -5,7 +5,7 @@
 #   gpu.sh <vendor> <command> [args]   explicit vendor
 #   gpu.sh <command> [args]            vendor defaults to $DEFAULT_GPU_VENDOR (fallback: vast)
 #
-# Vendors: runpod  (vast coming in stage 2)
+# Vendors: runpod, vast
 # Commands: create | ssh | tunnel | terminate | status | health | spend | logs | restart-vllm | supervise
 
 set -euo pipefail
@@ -58,7 +58,7 @@ fi
 usage() {
   echo "Usage: $0 [<vendor>] <command>"
   echo ""
-  echo "Vendors:  runpod  (vast — stage 2, not yet implemented)"
+  echo "Vendors:  runpod, vast"
   echo "          Default vendor: \${DEFAULT_GPU_VENDOR:-vast}"
   echo ""
   echo "Commands:"
@@ -76,9 +76,10 @@ usage() {
   echo "                   auto-restart vLLM if it dies, kill on budget hit"
   echo ""
   echo "Examples:"
+  echo "  $0 vast create"
+  echo "  $0 vast status"
+  echo "  $0 vast terminate"
   echo "  $0 runpod create"
-  echo "  $0 runpod status"
-  echo "  $0 runpod terminate"
   echo ""
   echo "Env vars (also read from \$ENV_FILE=$ENV_FILE):"
   echo "  PROFILE=<name> or PROFILE_FILE=<path> (loads after $ENV_FILE)"
