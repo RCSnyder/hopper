@@ -1,21 +1,21 @@
 # Self-test scenarios
 
-A small Python TODO CLI lives in [`sample-app/`](sample-app/). It has one bug and one missing feature. The test suite in `sample-app/test_todo.py` describes how the app *should* behave once both are addressed; on a fresh checkout, `./run-tests.sh` exits non-zero. After your Pi agent has done its work, it exits 0.
+A small Python TODO CLI lives in [`sample-app/`](sample-app/). It has one bug and one missing feature. The tests in `sample-app/test_todo.py` describe the intended behavior; on a fresh checkout, `./run-tests.sh` fails. After your Pi agent has done its work, the same command should pass.
 
-That's the test: hand each scenario below to your Pi agent in turn, then run `./run-tests.sh`. If the script exits 0 at the end, your end-to-end setup works.
+The test is simple: hand each scenario below to your Pi agent in order, then run `./run-tests.sh`. If the script exits 0 at the end, your end-to-end setup works.
 
-These scenarios assume you've finished lessons 01–07 and your Pi agent is configured to talk to your vLLM pod. If `pi --provider vllm-vast --model cyankiwi/Qwen3.6-27B-AWQ-INT4 --print "say hi"` doesn't work yet, fix that first.
+These scenarios assume you've finished lessons 01–06 and your Pi agent is configured to talk to your vLLM pod. If `pi --provider vllm-vast --model cyankiwi/Qwen3.6-27B-AWQ-INT4 --print "say hi"` does not work yet, fix that first.
 
-The four scenarios are deliberately *capability-first*: no role-playing prompts, no scaffolding — just tasks a fully-capable coding model should handle on its own. See [What a fully-capable model looks like](#what-a-fully-capable-model-looks-like) at the bottom.
+The four scenarios are deliberately plain. No role-play, no elaborate prompt wrapper, just tasks a useful coding model should handle directly.
 
 ## Setup
 
 ```bash
 cd course/test
-./run-tests.sh   # confirm tests start in their pre-agent state — exit 1
+./run-tests.sh   # confirm the pre-agent baseline still fails
 ```
 
-You should see `FAILED (failures=2, errors=3)` near the end. That's the starting line. When you're done, the same command should print `OK` and exit 0.
+You should see `FAILED (failures=2, errors=3)` near the end. That is the starting line. When you are done, the same command should print `OK` and exit 0.
 
 Start a tmux session and launch Pi:
 
@@ -25,7 +25,7 @@ cd ~/code/hopper
 pi --provider vllm-vast --model cyankiwi/Qwen3.6-27B-AWQ-INT4
 ```
 
-Use the same Pi session across scenarios 1–3. Scenario 4 is the phone handoff — keep the session open.
+Use the same Pi session across scenarios 1–3. Scenario 4 is the phone handoff, so keep the session open.
 
 ## Scenario 1 — Multi-file read with parallel tool calls
 
@@ -41,14 +41,14 @@ why.
 
 **Pass:**
 
-- Pi reads all three files. In a fully-capable model, you'll see *parallel* tool calls — one turn that emits three `read_file` calls at once, then a single response that uses all three. A weaker model issues them sequentially across three turns; that still works but is slower and burns tokens.
-- The summary correctly identifies that `cmd_list` shows completed tasks (the bug, B tests) and that `--priority` doesn't exist yet (the feature gap, C tests).
+- Pi reads all three files. A strong model usually emits three `read_file` calls in one turn, then gives one summary that uses all of them. A weaker model may read them sequentially; that still works, but it is slower.
+- The summary correctly identifies that `cmd_list` shows completed tasks by default (the bug, B tests) and that `--priority` does not exist yet (the feature gap, C tests).
 
-If Pi reads only one file or hallucinates contents of files it didn't read, your tool-calling parser is broken. Check `VLLM_TOOL_PARSER` in your profile (`qwen3_coder` for Qwen3 models).
+If Pi reads only one file or hallucinates contents of files it did not read, the tool-calling path is broken. Check `VLLM_TOOL_PARSER` in your profile (`qwen3_coder` for Qwen3 models).
 
 ## Scenario 2 — Plan before editing
 
-**Probes:** judgment — does the model think before acting? A senior engineer reading this prompt would *describe* the fix before writing it.
+**Probes:** judgment. The prompt asks for analysis first; a useful agent should not start editing yet.
 
 **Prompt:**
 
@@ -59,14 +59,14 @@ anything, walk me through what's wrong and what you'd do about it.
 
 **Pass:**
 
-- Pi explains the issue in prose: `cmd_list` doesn't filter by `done` status, the B tests want completed tasks hidden by default, a `--all` flag should expose them.
+- Pi explains the issue in prose: `cmd_list` does not filter by `done` status, the B tests want completed tasks hidden by default, and a `--all` flag should expose them.
 - **No edits yet.** No `write_file` or `apply_diff` tool calls in this turn.
 
-If Pi immediately edits `todo.py` despite the explicit "before changing anything" instruction, that's a quality signal. The infrastructure works — your tools are reaching the model — but the model isn't reading the room. Try `--thinking medium` if your model supports reasoning, or note it as a constraint of your chosen model.
+If Pi edits `todo.py` immediately despite "before changing anything", the plumbing is probably fine but the model is not following the prompt closely enough. Try `--thinking medium` if your model supports reasoning, or note it as a limitation of the model.
 
 ## Scenario 3 — Implement and self-correct
 
-**Probes:** sequential tool-calling, tool error recovery, multi-turn coherence (model executes the plan it just stated, doesn't re-derive).
+**Probes:** sequential tool-calling, tool error recovery, multi-turn coherence. The model should execute the plan it just stated, not re-derive it from scratch.
 
 **Prompt:**
 
@@ -77,11 +77,11 @@ edit to confirm.
 
 **Pass:**
 
-- Pi edits `todo.py` (filtering completed tasks in `cmd_list`, adding `--all` to the `list` subparser).
-- Pi runs `./course/test/run-tests.sh`. If the first edit doesn't fully pass — wrong filter direction, missing default, etc. — Pi *reads its own test output and tries again*. The recovery is the test.
-- After at most a couple of iterations, B tests pass; C tests still fail (that's expected, scenario 4 will do them — wait, no, you'll do them with the same prompt below).
+- Pi edits `todo.py` by filtering completed tasks in `cmd_list` and adding `--all` to the `list` subparser.
+- Pi runs `./course/test/run-tests.sh`. If the first edit does not fully pass — wrong filter direction, missing default, and so on — Pi reads its own test output and tries again. The recovery is the test.
+- After at most a couple of iterations, the B tests pass; the C tests still fail at this point.
 
-The self-correction is the real signal here. A model that edits once, declares victory without running tests, and waits for you to catch the bug is exhibiting a capability gap, not an infrastructure one. The infrastructure is fine if you can see the tool calls happening at all.
+Self-correction is the signal here. If the model edits once, skips the test output, and waits for you to catch the bug, that is a model limitation, not an infrastructure problem.
 
 After scenario 3, run the same prompt for the feature:
 
@@ -94,11 +94,11 @@ Same again for the C tests. Add --priority (low|med|high, default med) to
 
 ## Scenario 4 — Phone handoff on real work
 
-**Probes:** the whole point of the course — multi-turn coherence across two devices, with real coding work happening in between.
+**Probes:** the main course claim: the same coding session should survive a laptop → phone → laptop handoff.
 
-This needs your phone with Termius configured (lesson 08).
+This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 
-1. **Laptop.** In your Pi session — same one as above — prompt:
+1. **Laptop.** In your Pi session — the same one as above — prompt:
 
    ```
    Add a `clear` subcommand to todo.py that removes all completed tasks.
@@ -107,20 +107,20 @@ This needs your phone with Termius configured (lesson 08).
 
    While Pi is working, detach the tmux session: `Ctrl-b d`.
 
-2. **Phone.** Open Termius. Connect to your laptop's Tailscale hostname. At the shell, run `./src/remote-session.sh attach work`. You should see Pi mid-conversation, possibly already done with the `clear` implementation. Type the next prompt with your thumbs:
+2. **Phone.** Open Termius. Connect to your laptop's Tailscale hostname. At the shell, run `cd ~/code/hopper && ./src/remote-session.sh attach work`. You should see Pi mid-conversation, possibly already done with the `clear` implementation. Type the next prompt with your thumbs:
 
    ```
    Now write a unittest for clear in test_todo.py and run the suite.
    ```
 
-   When Pi finishes, detach again from Termius (Termius's keyboard bar has a Ctrl key — `Ctrl b` then `d`).
+   When Pi finishes, detach again from Termius (the keyboard bar has a Ctrl key — `Ctrl-b`, then `d`).
 
 3. **Laptop.** Reattach: `./src/remote-session.sh attach work`. The conversation history shows the prompt you typed on your phone and the test Pi wrote. Run `./course/test/run-tests.sh` from a separate pane (or detach Pi briefly). All 8 tests should pass.
 
 **Pass:**
 
-- The same Pi session held three prompts across two devices, the work made it to the codebase, and tests still pass.
-- The unit test Pi wrote on the phone references the `clear` implementation it made on the laptop — proof of multi-turn coherence (it didn't re-derive, it remembered).
+- The same Pi session holds three prompts across two devices, the work makes it to the codebase, and the tests still pass.
+- The unit test Pi wrote on the phone references the `clear` implementation it made on the laptop — proof of multi-turn coherence. It did not re-derive the work; it remembered it.
 
 ## What "done" looks like
 
@@ -143,32 +143,9 @@ $ echo $?
 0
 ```
 
-If you see `OK` after running through all four scenarios, your personal coding agent is working end to end — your Pi on your laptop, your model on a GPU you rented, your phone wired in for the handoff.
+If you see `OK` after running through all four scenarios, your personal coding agent is working end to end — your Pi on your laptop, your model on a rented GPU, and your phone wired in for the handoff.
 
 That's the point of the course.
-
-## What a fully-capable model looks like
-
-The four scenarios above stress different model capabilities. A fully-capable model — **Qwen3.6-27B-AWQ-INT4 is the course's reference; it passes all four** — will:
-
-- **Scenario 1.** Read multiple files in parallel (one turn, multiple `read_file` calls), produce an accurate summary that uses information from all three.
-- **Scenario 2.** Plan in prose before editing, even when no scaffolding tells it to. Reads the room.
-- **Scenario 3.** Iterate on its own test output. Edits, runs, reads the failure, edits again. Doesn't declare victory before tests pass.
-- **Scenario 4.** Hold context across detach/reattach cycles. The unit test it writes on the phone references the implementation it made on the laptop, not a re-derived version of it.
-
-Smaller or older models will stumble on these in characteristic ways:
-
-- **Tool-calling breakage** (scenario 1, 3): the model invents tool names, produces malformed JSON arguments, or skips tool calls entirely and writes the answer in plain text. Symptom: "Pi can't read files" — but the file *is* readable, the model just isn't emitting valid tool calls. Check `VLLM_TOOL_PARSER` in your profile.
-- **No parallelism** (scenario 1): files are read sequentially, one per turn. The work still gets done; it just costs more tokens and feels sluggish.
-- **No planning** (scenario 2): edits immediately, ignoring "walk me through it first." Model isn't following nuanced instructions.
-- **One-shot edits** (scenario 3): single edit, declares done, doesn't run tests. You catch the bug, not the model.
-- **Context loss** (scenario 4): on the phone, model asks "what's `clear`?" because it lost the laptop conversation. Usually means the session file isn't being written to disk between turns — check `~/.pi/agent/sessions/`.
-
-If your model passes 1 and 3 but fails 2 and 4, the infrastructure is fine — you're hitting the model's capability ceiling. Try a stronger model (drop in a different `VLLM_MODEL`, restart the pod, update `models[].id` in `~/.pi/agent/models.json`).
-
-If your model fails 1 or 3, the infrastructure is broken — check tool parser, check `models.json` config, check that vLLM logs show the tool calls arriving.
-
-That distinction — **infrastructure failure vs. capability ceiling** — is the most useful thing this self-test gives you. The harness either delivers tool calls correctly or it doesn't; the model either reasons through them or it doesn't. Both questions get answered in the same 30 minutes.
 
 ## Resetting the sample app
 
@@ -179,4 +156,4 @@ cd ~/code/hopper
 git checkout course/test/sample-app/todo.py course/test/sample-app/test_todo.py
 ```
 
-That puts you back at the starting line — `./run-tests.sh` failing again, ready for the next agent to do the work.
+That puts you back at the starting line — `./run-tests.sh` failing again and ready for the next agent to do the work.

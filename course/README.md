@@ -1,94 +1,64 @@
-# Build Your Own Personal Coding Agent
+# Build Your Own Personal Coding Assistant
 
-A course for people who already use coding agents and want to run one they own — on a GPU they rent by the hour, reachable from their laptop and their phone, with a kill switch that keeps it inexpensive.
+I have been using Claude on my laptop via CLI or the mobile app’s remote control for over a year. Whether for cost savings or curiosity, I wondered: **How can we set up the same on a self-hosted stack, usable from both my Mac and my phone?**
 
-## What you'll have at the end
+More on context in this blog post: <https://www.maheshblog.in/blog/dev/2026-04-28-personal-coding-assistant-setup/>
 
-A coding agent session you can start at your desk, walk away from, pick up on your phone when you're away from the keyboard, and walk back to without losing context. The model runs on a GPU you rented for a few dollars. The agent process lives in a `tmux` session on your laptop. Your phone is a second window into that same session.
+## What you'll learn at the end of this course
 
-Roughly the shape of Claude's remote-control story — start on one device, continue on another — except the model, the GPU, the network, and the agent are all yours.
+By the end, you'll have a coding assistant session you can start at your desk, pick up on your phone, and resume on your laptop without losing context. It is the same basic workflow I like in Claude's remote control: start on one device, continue on another. The difference is that the model, GPU, network, and agent are all pieces you can inspect and replace.
 
 ## What you're building
 
-```
-  ┌─────────────────────── your laptop ─────────────────────────┐
-  │                                                             │
-  │   you ──prompts──▶  ┌── tmux session ──┐                    │
-  │                     │                  │                    │
-  │   you ◀─output──    │  Pi (the agent)  │ ──HTTP──┐          │
-  │                     │                  │ ◀──JSON─┤          │
-  │                     │  (reads + edits  │         │          │
-  │                     │   files in your  │         │          │
-  │                     │   code repo)     │         │          │
-  │                     └──────────────────┘         │          │
-  │                            ▲                     │          │
-  │                            │ SSH attach          │          │
-  └────────────────────────────┼─────────────────────┼──────────┘
-                               │                     │
-                          Tailscale                Tailscale
-                               │                     │
-                               │                     ▼
-                ┌─── your phone ───┐    ┌── GPU pod (Vast.ai) ──┐
-                │                  │    │                       │
-                │  Termius (SSH    │    │  vLLM serving the     │
-                │  client) ──▶ tmux│    │  Qwen3.6-27B model    │
-                │                  │    │  on an A100/H100      │
-                └──────────────────┘    └───────────────────────┘
-```
+![personal-coding-assistant](images/personal-coding-assistant.png)
 
-**Three machines, two paths.**
+### Three machines, two paths
 
-The first path is _prompts going down, tokens coming back_ — that's the agent loop. You type a prompt to Pi (running inside tmux on your laptop). Pi sends an OpenAI-compatible HTTP request to vLLM on the GPU pod. vLLM runs the model, decides on a tool call (read this file, edit that line, run this command), and streams tokens back. Pi executes the tool call locally — reading or editing files in _your_ repo on _your_ laptop — and continues the loop.
+- **The agent loop.** You prompt Pi in tmux on your laptop. Pi calls vLLM on the GPU over HTTP. The model decides on a tool call; Pi runs it against your local repo and continues the loop.
 
-The second path is _the device handoff_, your phone reattaching to the same tmux session over Tailscale. The phone never talks to the GPU directly; it talks to your laptop, which is already talking to the GPU. The phone is just a second window into the same Pi process.
+- **The device handoff.** Your phone reattaches to the same tmux session over Tailscale. It only talks to your laptop — never to the GPU directly. It's just a second window into the same Pi process.
 
 That's the whole architecture. Three components, two flows: agent ↔ model, and laptop ↔ phone.
 
 ## The slot table
 
-Every box in the diagram is a _slot_. The course fills each slot with one specific tool, but the seams between them are real.
+Every box in the diagram is a _slot_. The course fills each slot with one specific tool, but the boundaries between tools are real.
 
-| Slot          | Default     | Why                                                    |
-| ------------- | ----------- | ------------------------------------------------------ |
-| Network       | Tailscale   | Easiest mesh VPN — no port forwarding, no public IPs   |
-| Agent host    | Your laptop | Mac you're already coding on                           |
-| GPU vendor    | Vast.ai     | Cheapest verified H100 / A100 supply                   |
-| Model server  | vLLM        | Fastest OpenAI-compatible OSS server                   |
-| Coding agent  | Pi          | CLI-native, runs inside tmux                           |
-| Mobile client | Termius     | SSH client that handles keys gracefully on iOS/Android |
+| Slot          | Default     | Why                                                                 |
+| ------------- | ----------- | ------------------------------------------------------------------- |
+| Network       | Tailscale   | Mesh VPN that connects Mac, phone, and GPU pod with no public ports |
+| Agent host    | Your laptop | The Mac you're already coding on                                    |
+| GPU vendor    | Vast.ai     | Cheapest verified H100 / A100 supply I've found                     |
+| Model server  | vLLM        | OpenAI-compatible, faster than Ollama out of the box                |
+| Coding agent  | Pi          | CLI-native, runs inside tmux                                        |
+| Mobile client | Termius     | Mobile SSH client that handles keys gracefully on iOS/Android       |
 
-Different choices are possible: WireGuard for network, RunPod for GPU, Ollama for model server, aider for agent. The code in this repo only implements the defaults shown above. Treat the slots as a way to _understand_ the system, not as a menu to mix and match while learning.
+This table is not meant to lock you into these exact tools forever. Vast can become RunPod, Pi can become another CLI agent, and vLLM can become any OpenAI-compatible model server. The point is to keep the boundaries clean enough that swapping one layer does not force a rewrite of the others.
 
 ## Design principles
 
-The slot table is what the system _is_. These four principles are _why it looks that way_. Every lesson is, underneath, an instance of one of them.
+The slot table is what the system _is_. These are the rules I kept coming back to while building it.
 
-**Separation of concerns.** Each component does exactly one thing. Pi is an agent — it doesn't run models, it asks something else to. vLLM is a model server — it doesn't manage GPUs, it just serves. The supervisor is a budget watchdog — it doesn't restart vLLM, it doesn't recover spot interruptions, it just watches a number. Decomposition this aggressive sounds dogmatic, but it's why each piece is small enough to read in one sitting.
+- **Separation of concerns.** Pi runs the agent loop, vLLM serves the model, and the supervisor watches the budget. If one piece starts doing two jobs, the setup gets harder to debug.
 
-**Open contracts at every seam.** The agent talks to the model over the OpenAI HTTP API — a published spec, not a private protocol. The dispatcher talks to vendors via name-based bash function calls — `vast_create`, `runpod_create` — a contract any new vendor can satisfy. The pod joins your tailnet via a standard Tailscale auth key. No glue code anywhere. Every seam is something a different implementation could plug into without changing its neighbors.
+- **Open contracts between tools.** Pi talks to vLLM over the OpenAI HTTP API. The dispatcher talks to vendors through named bash functions (`vast_create`, `runpod_create`). That is what makes the pieces swappable instead of tangled together.
 
-**Failure isolation.** Closing your laptop doesn't lose the agent (tmux). Losing the GPU doesn't lose the session (Pi keeps your conversation). The model crashing doesn't terminate your pod. The supervisor terminating your pod doesn't lose your tmux session. Each layer fails independently of the others, so recovery is always local.
+- **Failure isolation.** Close the terminal, tmux survives. Lose the GPU, Pi keeps the conversation. When something breaks, you should know which layer to restart.
 
-**Cost as a first-class concern.** The budget guard isn't a feature; it's the thesis. The whole reason this architecture works at $15/day is that the GPU is up only when you're using it, and termination is automatic, not manual. Notice how every other choice serves this — by-the-second billing (Vast), one-command provisioning (`gpu.sh`), tmux keeping the session alive across pod death (so you can re-create cheaply). Cost shapes the whole design.
+- **Cost as a first-class concern.** Per-second billing, one-command provisioning, and automatic termination keep cost visible and bounded.
 
-If you want a one-line check on any decision in this course, ask: _which of the four does this serve?_ The answers are usually obvious — and when they're not, that's where the interesting design discussion happens.
-
-## The shape of the day
-
-This setup is built around **roughly 5 hours of GPU time per day**. Long enough for a real day of agent-assisted work. Cheap enough — typically under $15/day on an H100 — to be sustainable as a personal setup. The budget guard in lesson 06 enforces this: when you stop working, the GPU stops billing.
-
-The laptop and phone parts are free. Tailscale is free for personal use. The cost is entirely the GPU pod, billed by the second. When the GPU is down, your `tmux` session and Pi are still alive on your laptop — they just can't generate completions until you bring a pod back up. That's the rhythm: spin up in the morning, work, let the budget guard kill it in the evening.
+When a design choice feels questionable, ask which rule it serves. If the answer is "none of them", it probably does not belong in the first version.
 
 ## Prerequisites
 
-- **A Mac.** This course is written for macOS. Every install command assumes Homebrew. The same architecture applies on Linux or Windows — Tailscale, Vast.ai, vLLM, tmux, and Pi all run elsewhere — but you'll need to translate the install steps yourself. That translation is out of scope.
+- **A Mac.** This course is written for macOS. Every install command assumes Homebrew. The same architecture applies on Linux or Windows. Tailscale, Vast.ai, vLLM, tmux, and Pi all run elsewhere but you'll need to translate the install steps yourself. That translation is currently out of scope.
 - **Comfortable in a shell.** You've used `cd`, `ls`, `ssh`, edited a file in a terminal editor.
-- **You've used a coding agent before.** Cline, Cursor, Claude Code, aider — doesn't matter which. The course assumes you know what an agent feels like; it just teaches you to run one you own.
-- **A credit card with ~$20 on it.** That'll cover Vast.ai for the course with room to spare.
+- **Helpful, but not required: prior agent experience.** The course teaches you to run your own coding agent, but it helps if you have used tools like Cline, Cursor, Claude Code, aider, Pi, or OpenCode before.
+- **A credit card with $5–$10 on it.** Vast.ai's minimum top-up is usually around $5. Budget closer to $10 if you expect retries, slower downloads, or extra experimentation.
 
 ## Toolbelt
 
-Install everything before lesson 01. Each command should print a version when you're done.
+Install everything before [lesson 01](01-tmux.md). Each command should print a version when you're done.
 
 ```bash
 # Homebrew (skip if you have it).
@@ -117,31 +87,37 @@ If any of those fail, fix it before starting the course.
 
 ## Lessons
 
-1. **[tmux](01-tmux.md).** Sessions that outlive the terminal you started them in. _This is what makes the device handoff possible._
-2. **[Tailscale](02-tailscale.md).** A private network connecting your laptop, your phone, and your GPU pod. _No public ports anywhere._
-3. **[Vast.ai](03-vast-ai.md).** Account, credit, CLI, API key. _H100s by the hour instead of by the year._
-4. **[`gpu.sh`](04-gpu-sh.md).** One command to provision a pod from a profile. _You'll do this dozens of times; it has to be boring._
-5. **[vLLM](05-vllm.md).** An OpenAI-compatible endpoint over Tailscale. _Your agent's brain, reachable by any client that speaks the OpenAI API._
-6. **[Budget guard](06-budget-guard.md).** The supervise loop, `compute_spend_today`, the ~5hr/day cap. _When you stop working, the GPU stops billing._
-7. **[Pi](07-pi.md).** Register your vLLM pod with Pi via `~/.pi/agent/models.json`, run it inside tmux. _CLI-native, which is what makes the handoff work._
-8. **[Capstone: laptop ↔ phone ↔ laptop](08-capstone.md).** The handoff demo.
+1. **[tmux](01-tmux.md)**: Sessions that outlive the terminal you started them in. _This is what makes the device handoff possible._
+2. **[Tailscale](02-tailscale.md)**: A private network connecting your laptop, your phone, and your GPU pod. _No public ports anywhere._
+3. **[Vast.ai](03-vast-ai.md)**: Account, credit, CLI, API key. _H100s by the hour instead of by the year._
+4. **[`gpu.sh`](04-gpu-sh.md)**: One command to provision a pod from a profile. _You'll do this dozens of times; it has to be boring._
+5. [**Pi**](05-pi.md): Register your vLLM pod with Pi via `~/.pi/agent/models.json`, run it inside tmux. _CLI-native, which is what makes the handoff work._
+6. [**Capstone project**](06-capstone.md): Practice laptop ↔ phone handoff, then run self-test scenarios.
 
-## The capstone
+## Time and cost expectations
 
-You're at your laptop. You open a terminal, start a tmux session, run Pi. You ask it to refactor a function in some repo. It starts working, talking to vLLM on your Vast pod over Tailscale.
+| Lesson | Time | GPU cost | Device needed |
+| ------ | ---- | -------- | ------------- |
+| 01 — tmux | 15–20 min | $0 | Laptop |
+| 02 — Tailscale | 20–30 min | $0 | Laptop + phone |
+| 03 — Vast.ai | 20–30 min | $0 until you rent | Laptop |
+| 04 — `gpu.sh` | 30–45 min | Usually <$2 if terminated promptly | Laptop + GPU pod |
+| 05 — Pi | 30–45 min | GPU running while you test | Laptop + phone |
+| 06 — Capstone | 20–30 min | GPU running during handoff | Laptop + phone |
 
-You step away from the desk — coffee, a walk, a meeting in another room. Your laptop stays open and on.
+The main cost risk is not the course itself; it is forgetting to terminate the pod. Keep the supervisor running whenever the GPU is up.
 
-You pull out your phone. Termius is already configured for your laptop's Tailscale hostname. You connect, `tmux attach`, and Pi is sitting there, the conversation still on screen. You type the next prompt with your thumbs. It works.
+## References
 
-You come back, sit down, the laptop's terminal still shows the same session. Same agent, same context, two devices, one GPU you rented for the afternoon.
-
-That's the course.
-
-## Self-test
-
-Once you've finished the lessons, [`test/`](test/) has a small Python TODO CLI with a known bug and missing feature. Hand it to your Pi agent and confirm your end-to-end setup actually does real work — including a phone-handoff scenario for the capstone.
-
-## Reference
-
-- **[Glossary](GLOSSARY.md)** — every term doing real work in this course (tailnet, pod, profile, dispatcher, supervisor, base URL, tool call, ...) defined in one place. Useful when you come back to this in two months and forget what "the spend log" means.
+- Qwen models: [https://qwenlm.github.io/](https://qwenlm.github.io/)
+- Qwen3.6-27B-AWQ-INT4: [https://huggingface.co/cyankiwi/Qwen3.6-27B-AWQ-INT4](https://huggingface.co/cyankiwi/Qwen3.6-27B-AWQ-INT4)
+- vLLM: [https://docs.vllm.ai/](https://docs.vllm.ai/)
+- Ollama: [https://ollama.com/](https://ollama.com/)
+- RunPod: [https://www.runpod.io/](https://www.runpod.io/)
+- Vast.ai: [https://vast.ai/](https://vast.ai/)
+- Tailscale (Magic DNS): [https://tailscale.com/kb/1081/magicdns](https://tailscale.com/kb/1081/magicdns)
+- tmux: [https://github.com/tmux/tmux/wiki](https://github.com/tmux/tmux/wiki)
+- Termius: [https://termius.com/](https://termius.com/)
+- Claude Code: [https://www.anthropic.com/claude-code](https://www.anthropic.com/claude-code)
+- Pi Coding Agent: [https://pi.dev](https://pi.dev)
+- Cline (VS Code extension): [https://cline.bot/](https://cline.bot/)

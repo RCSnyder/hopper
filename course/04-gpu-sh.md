@@ -1,10 +1,8 @@
-# Lesson 04 — `gpu.sh`
+# Lesson 04 — `gpu.sh`: provision, serve, supervise
 
-## Why
+This is where the rented GPU turns into an LLM API you can actually call. `gpu.sh` is the wrapper around the messy parts: rent the pod, run the setup script, bring it onto Tailscale, start vLLM, and keep an eye on the bill.
 
-`gpu.sh vast create` and `gpu.sh vast terminate` are commands you'll run *every working day* under the ~5hr/day shape. The design principle is "make the thing you do daily into one keystroke." A workflow that took six commands to spin up a pod would not survive contact with a real workweek.
-
-`gpu.sh` is the single entry point. It takes a *profile* — a small env file describing what model and what GPU you want — and turns it into a running pod with vLLM serving an OpenAI-compatible endpoint over Tailscale.
+At the end of the lesson, you should have a pod running, a `/v1/models` response from vLLM, and a basic feel for how the harness is stitched together.
 
 ## What you should know about this
 
@@ -21,116 +19,119 @@ src/
 ├── profiles/
 │   └── *.env           # what model + what GPU
 └── setup-vllm.sh       # runs ON THE POD — installs vLLM, joins tailnet
+
 ```
 
-Three facts worth carrying forward:
+Two operational facts:
 
-- **The dispatcher is name-based.** `gpu.sh vast create` calls a bash function named `vast_create` defined in `src/vendors/vast.sh`. There's no plugin system, no registry, no framework — just function names. Adding a vendor is dropping a file. Read `src/gpu.sh` end-to-end (134 lines) when you have a moment; it's the clearest tour of how the harness works.
-- **Profiles are per-invocation, not machine-wide.** `gpu.sh` reads `PROFILE=<name>` from the command line to decide which file in `src/profiles/` to load. Pass it per command rather than exporting it; that way switching models is one prefix change, not an edit-and-re-source dance.
-- **Pods take ~10–15 minutes to come up.** Image pulls dominate. That's the cost of cheap.
+- **Profiles are per invocation, not machine-wide.** `gpu.sh` reads `PROFILE=<name>` from the command line to decide which file in `src/profiles/` to load. Switching models is one prefix change rather than exporting it.
+- **Pods take ~10–15 minutes to come up.** Network volumes can reduce model download time, but this course keeps the first setup simple: create a pod, install vLLM, confirm it responds, then optimize later.
 
-The course's profile is `src/profiles/qwen3.6-27b-4b-vast.env`. Open it once and read it — the shape is small:
+## Setup
+
+1. **Set the budget cap**
+
+`src/.env` already has these:
 
 ```bash
-POD_NAME="vllm-qwen27b-vast"           # Tailscale hostname for the pod
-VLLM_MODEL="cyankiwi/Qwen3.6-27B-AWQ-INT4"
-VLLM_MAX_LEN=65536                      # context window
-VAST_OFFER_ID="33845176"                # which offer to rent
-VAST_IMAGE="vastai/pytorch:cuda-12.8.1-auto"
-VAST_DISK_GB=100
-VOLUME_MOUNT_PATH=/workspace
+grep -E "DAILY_(BUDGET|HOURS)|SUPERVISOR_" src/.env
 ```
 
-These are the knobs. Everything else (Tailscale auth, vLLM port, GPU memory utilization) has sensible defaults in `setup-vllm.sh` and `gpu-common.sh`.
+You should see the following:
 
-## How
-
-**Pin a fresh offer ID into the profile.** Vast offers come and go — the one in the file at write-time may not exist anymore. Take the `id` you noted in lesson 03 and edit `src/profiles/qwen3.6-27b-4b-vast.env`:
-
-```bash
-# In your editor, change the line:
-VAST_OFFER_ID="<paste your id from lesson 03>"
+```
+DAILY_BUDGET=5
+DAILY_HOURS=5
+SUPERVISOR_POLL_SECS=30
+SUPERVISOR_GRACE_SECS=60
 ```
 
-If you skip this and the pinned ID is stale, `gpu.sh vast create` will tell you the offer is gone — go rerun lesson 03's search and try again.
+Caps live in `src/.env`, not profiles, because budget is shared across profiles on this machine.
 
-**Confirm the auth key is wired.** Lesson 02 saved your Tailscale auth key in `src/.env`. Verify:
-
-```bash
-grep TAILSCALE_AUTHKEY src/.env
-```
-
-If that line is missing or empty, go back to lesson 02. Without it the pod boots but never joins your tailnet, and you can't reach vLLM.
-
-**Optional: auto-load `src/.env` with direnv.** If you'd rather not type `set -a; source src/.env; set +a` every shell, drop a `.envrc` into the repo root with `dotenv` plus `export PROFILE=qwen3.6-27b-4b-vast` and run `direnv allow`. Cd into the repo and the env loads automatically. Optional convenience; not required.
-
-**Create the pod.**
+2. **Create the pod**
 
 ```bash
 PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast create
 ```
 
-What happens, in order:
+Watch for these milestones:
 
-1. The script reads the profile.
-2. `vastai create instance "$VAST_OFFER_ID" --ssh ...` rents the GPU.
-3. The script waits for SSH (10–15 minutes on a fresh pod — image pulls dominate).
-4. It uploads `setup-vllm.sh` and runs it on the pod.
-5. `setup-vllm.sh` installs vLLM, brings up Tailscale with your auth key, starts vLLM bound to the Tailscale interface on port 8000, tails the log.
-6. The spend log (`~/.workflows/-/.spend-log`) records the start time and hourly rate.
+- `Creating on-demand instance: offer=...` — Vast accepted the rental
+- `SSH ready.` — the pod is reachable
+- `Tailscale up. Hostname: vllm-qwen27b-vast` — the pod is on your tailnet
+- `vLLM server started.` — model loaded and serving
 
-Watch for these output milestones:
+3. **Start the supervisor**
 
-- `Creating on-demand instance: offer=... image=... disk=100GB` — Vast accepted the rental.
-- `Waiting for SSH...` then eventually `SSH ready.`
-- `Tailscale up. Hostname: vllm-qwen27b-vast` — the pod is on your tailnet.
-- `vLLM server started.` — model loaded and serving.
-
-**Check status.**
+Run this in a second terminal or tmux pane before you continue:
 
 ```bash
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast status
+PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast supervise
 ```
 
-You should see the instance ID, its state (`running`), the Tailscale hostname, and a vLLM health probe. If the health probe fails, `setup-vllm.sh` may still be loading the model — give it a few minutes and retry.
+You should see a heartbeat every 30 seconds. Leave it running while the pod is up; this is the backstop that terminates the pod when the budget cap is hit.
 
-**Look at what you spent.**
+4. **Confirm the endpoint answers**
 
 ```bash
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast spend
+curl -s http://vllm-qwen27b-vast:8000/v1/models | jq
 ```
 
-Reads `~/.workflows/-/.spend-log` and prints today's accumulated cost across all pods. Should be pennies; the pod just came up.
+You should see the same model that you set from your profile.
 
-**Terminate.** You're done with this pod for now (lesson 05 brings up a fresh one to actually use vLLM):
+If the request hangs, check these:
 
-```bash
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast terminate
-```
+- `tailscale status` (does the pod's hostname appear?)
+- `./src/gpu.sh vast logs` (vLLM might still be loading weights).
 
-This calls `vastai destroy instance` (with `yes |` piped in, because Vast's CLI prompts interactively otherwise) and writes a STOP entry to the spend log so the cost stops accumulating. Verify:
+At this point, the pod is serving and the supervisor is watching the bill. The rest of this lesson is about what happened under the hood.
 
-```bash
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast status   # should say no instance running
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast spend    # what you actually spent
-```
+## How it works
+
+### 1. Dispatcher
+
+`gpu.sh vast create` calls a bash function named `vast_create` defined in `src/vendors/vast.sh`. Adding a vendor means adding a file in `src/vendors/` and implementing the same function names for that vendor.
+
+Read `src/gpu.sh` end-to-end when you have a moment. It is short, and it explains the harness better than a diagram. Every vendor file exposes functions such as `<vendor>_create`, `<vendor>_terminate`, and `<vendor>_status`. The dispatcher builds the function name and calls it.
+
+### 2. API Contract
+
+vLLM speaks the OpenAI HTTP API. Same endpoints (`/v1/models`, `/v1/chat/completions`), same JSON shape. Anything that can talk to OpenAI talks to your pod by changing the base URL.
+
+Pi ([lesson 05](05-pi.md)), `curl`, the OpenAI Python SDK, and Cline can all use this API. The client only needs a different `baseUrl` when the pod hostname changes. The request and response shape stays stable, so model swaps, pod changes, and even a different OpenAI-compatible server do not force client rewrites.
+
+### 3. Guard
+
+The expensive mistake is not a failed setup; it is forgetting to turn the pod off. A $2/hr pod left running for a long weekend is $144. The budget guard exists to make that mistake harder.
+
+The guard itself is a small bash loop in `src/lib/gpu-common.sh` called `supervise_loop`. It polls the spend log, compares the running total to your cap, and terminates the pod when the cap is hit, with a 60-second grace countdown so you can cancel if you are still using it. No daemons, no cron, no cloud functions.
+
+You started it during setup in a separate terminal or tmux pane. It does _one_ job and stays out of your way until the budget hits.
+
+Two facts about the supervisor's narrowness:
+
+- **Spend log.** By default, `gpu.sh` writes spend records to `src/.spend-log` unless you override `SPEND_LOG`. The file is append-only, with records shaped like `<epoch> <pod_id> <rate_or_STOP>`. The supervisor reads this file; deleting it erases today's tally.
+- **It does not auto-recover.** Spot interruptions, vLLM crashes, network blips — the supervisor ignores all of them. Health recovery is a separate concern that was deliberately dropped.
+
+**Note:** You can still terminate manually; the supervisor is the automatic backstop.
 
 ## References
 
 - `src/gpu.sh` (134 lines) — the dispatcher. The cleanest tour of the harness.
-- `src/lib/gpu-common.sh` — env loading, spend log, supervise loop.
+- `src/lib/gpu-common.sh` — env loading, spend log, supervise loop. `compute_spend_today` is around line 271 — forty lines of awk paired with the while-true. Worth reading; this is the math your money depends on.
 - `src/vendors/vast.sh` — Vast-specific create/terminate/status logic.
+- `src/setup-vllm.sh` — what runs on the pod after SSH is up.
 - `docs/VAST_AUTOMATION_LESSONS.md` — Vast quirks with workarounds.
-- `direnv` documentation — [direnv.net](https://direnv.net/).
+- [vLLM docs](https://docs.vllm.ai/) and the [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat) — the contract vLLM implements.
 
 ## Checkpoint
 
-- [ ] `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast create` ran end-to-end and produced a pod whose Tailscale hostname appeared in `tailscale status`.
-- [ ] `./src/gpu.sh vast status` confirmed the pod was healthy.
-- [ ] `./src/gpu.sh vast spend` printed a small number.
-- [ ] `./src/gpu.sh vast terminate` cleaned up cleanly.
-- [ ] **Understand:** you can explain why the dispatcher is *name-based* (e.g. `vast_create`, `runpod_create`) instead of a plugin registry — *contracts at every seam, no framework code, adding a vendor is dropping a file.*
+- `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast create` ran end-to-end and the pod's Tailscale hostname appeared in `tailscale status`.
+- `curl http://<pod>:8000/v1/models | jq` returned a model.
+- `./src/gpu.sh vast supervise` polled and printed a heartbeat.
+- `./src/gpu.sh vast terminate` cleaned up cleanly and `./src/gpu.sh vast spend` printed a small number.
+- You can name what each of the three ideas (dispatcher, contract, guard) gives you and where it lives in the code.
 
 ## Next step
 
-**Lesson 05 — vLLM.** Bring a fresh pod up and actually talk to the model from your laptop.
+**[Lesson 05 — Pi](05-pi.md).** The CLI coding agent that lives inside tmux and points at your vLLM pod through the contract you just confirmed.
