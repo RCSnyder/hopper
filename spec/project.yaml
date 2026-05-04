@@ -46,7 +46,7 @@ architecture:
 contract:
   output: A stable Tailscale hostname (default $TAILSCALE_HOSTNAME) serving OpenAI-compatible vLLM at :8000.
   budget: Hard cap via DAILY_BUDGET ($/day) and optional DAILY_HOURS. Supervisor terminates on cap with SUPERVISOR_GRACE_SECS countdown (default 60s).
-  state: ~/.workflows/-/.spend-log accumulates pod uptime × rate; survives across pod create/destroy cycles. ~/.workflows/-/.last-pod-id tracks the active instance.
+  state: src/.spend-log accumulates pod uptime × rate by default, unless SPEND_LOG overrides it. ~/.workflows/-/.last-pod-id tracks the active instance.
 
 gotchas:
   - Vast CLI gpu_ram>=N filter silently returns 0 results when matches exist. Use gpu.sh vast search for local Python filtering instead.

@@ -36,6 +36,6 @@ When you add a vendor, the dispatcher's `KNOWN_COMMANDS` regex in `src/gpu.sh` m
 
 ## Spend log
 
-`SPEND_LOG` (default `~/.workflows/-/.spend-log` via `gpu-common.sh`) is vendor-agnostic — `record_spend_start <rate>` accepts an explicit rate so vendors with different pricing APIs (Vast's `dph_total`, RunPod's `costPerHr`) can write to the same log without forking it. `compute_spend_today` is pod-id-keyed; mixed-vendor logs work transparently.
+`SPEND_LOG` (default `src/.spend-log` via `gpu-common.sh`, overrideable with the `SPEND_LOG` env var) is vendor-agnostic — `record_spend_start <rate>` accepts an explicit rate so vendors with different pricing APIs (Vast's `dph_total`, RunPod's `costPerHr`) can write to the same log without forking it. `compute_spend_today` is pod-id-keyed; mixed-vendor logs work transparently.
 
 If you change the log format, you'll break `compute_spend_today`'s awk parser. Keep the format `<epoch> <pod_id> <rate_or_STOP>`.

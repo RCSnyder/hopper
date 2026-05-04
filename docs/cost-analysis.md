@@ -83,7 +83,7 @@ Vast prices drift. To re-derive these numbers:
 
 ```bash
 # Find current A100 SXM4 80GB offers
-./src/gpu.sh vast search a100_80gb_sxm4
+VAST_GPU_NAME=A100_SXM4 VAST_MIN_VRAM_MB=80000 ./src/gpu.sh vast search
 
 # Sort the output by dph_total — that's your $/hr.
 # Take the median, not the cheapest (cheapest is often a bait offer or unverified host).

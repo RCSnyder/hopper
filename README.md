@@ -66,7 +66,7 @@ The supervisor is a cost/hours watchdog. When it hits the budget or hours cap, i
 
 ```
 DAILY_BUDGET=5              # $/day before terminate
-DAILY_HOURS=4               # optional uptime cap; empty = no hours cap
+DAILY_HOURS=5               # optional uptime cap; empty = no hours cap
 SUPERVISOR_POLL_SECS=30     # check interval
 SUPERVISOR_GRACE_SECS=60    # countdown before terminate
 ```
