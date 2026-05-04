@@ -10,14 +10,14 @@ That's the budget. Everything below is how to hit it.
 
 ## Assumptions
 
-| Variable | Value | Source |
-|---|---|---|
-| Model | Qwen3.6-27B-AWQ-INT4 | Best 27B coding model as of April 2026 (vendor 77.2% SWE-bench) |
-| GPU | A100 SXM4 80GB | Cheapest GPU that fits the model + 65k context without thrashing |
-| Vendor | Vast.ai | Marketplace pricing beats RunPod by ~30% for A100 SXM4 |
-| Price | $0.55–0.70/hr | Vast offers vary; verified in scripts spike sessions |
-| Active hours | 5/day | Personal coding sessions, not 24/7 inference |
-| Days/month | 30 | Round number |
+| Variable     | Value                | Source                                                           |
+| ------------ | -------------------- | ---------------------------------------------------------------- |
+| Model        | Qwen3.6-27B-AWQ-INT4 | Best 27B coding model as of April 2026 (vendor 77.2% SWE-bench)  |
+| GPU          | A100 SXM4 80GB       | Cheapest GPU that fits the model + 65k context without thrashing |
+| Vendor       | Vast.ai              | Marketplace pricing beats RunPod by ~30% for A100 SXM4           |
+| Price        | $0.55–0.70/hr        | Vast offers vary; verified in scripts spike sessions             |
+| Active hours | 5/day                | Personal coding sessions, not 24/7 inference                     |
+| Days/month   | 30                   | Round number                                                     |
 
 **Total**: 5 × 30 × $0.60 = **$90/month**, leaving ~$10/month buffer for spikes (longer sessions, occasional H100 use, accidental over-runs).
 
@@ -33,7 +33,7 @@ That's the budget. Everything below is how to hit it.
 
 - **A40 48GB** is cheaper (~$0.40/hr) but the 27B model + 65k context just barely fits, and prefill is slower. Workable for short sessions, painful for long ones.
 - **H100 80GB** is faster (~150 tok/s) but $1.50–3.00/hr. Worth it for batch jobs or when you're paying by the request, not by the hour.
-- **A100 SXM4 80GB** hits the right tradeoff: 8× A40's cost for ~2× the speed isn't worth it, but A100's 1.5× cost for 1.3× speed *plus* the 80GB headroom means long context stops being a concern.
+- **A100 SXM4 80GB** hits the right tradeoff: 8× A40's cost for ~2× the speed isn't worth it, but A100's 1.5× cost for 1.3× speed _plus_ the 80GB headroom means long context stops being a concern.
 
 ### Why Vast.ai (not RunPod)
 
@@ -58,7 +58,7 @@ Both caps are checked every `SUPERVISOR_POLL_SECS` (default 30s). The first cap 
 
 ## What can blow the budget
 
-- **Forgetting to terminate.** A pod left running overnight at $0.60/hr = $14.40 → 16% of monthly budget gone in one mistake. The supervisor prevents this *if* you remember to start it. Run it in a tmux pane any time you create a pod.
+- **Forgetting to terminate.** A pod left running overnight at $0.60/hr = $14.40 → 16% of monthly budget gone in one mistake. The supervisor prevents this _if_ you remember to start it. Run it in a tmux pane any time you create a pod.
 - **H100 spikes.** If you switch to H100 for benchmarks ($1.50+/hr), 5 hours/day is suddenly $225/month. Either reduce hours or switch back to A100 after the benchmark.
 - **Spot interruption + recreate.** When a Vast spot host gets reclaimed, the recreate cycle does a fresh image pull (~15 minutes of paid time before the model loads). At $0.60/hr that's $0.15 per interruption — negligible unless it happens five times a day.
 - **Multiple pods at once.** The spend log tracks all pods concurrently. Two pods running 5 hours each = 10 hours of spend, not 5. Easy to forget when you're testing on RunPod and Vast simultaneously.
@@ -68,12 +68,12 @@ Both caps are checked every `SUPERVISOR_POLL_SECS` (default 30s). The first cap 
 
 If $100/month is your hard limit:
 
-| Active hrs/day | Max $/hr | Reasonable GPU |
-|---|---|---|
-| 3 | $1.10 | H100 80GB on Vast (occasional) or A100 on RunPod |
-| 5 | $0.66 | A100 SXM4 80GB on Vast (the worked example above) |
-| 8 | $0.42 | A40 48GB on Vast (smaller context, slower prefill) |
-| 12 | $0.28 | Hard to hit at this quality tier — consider 7B model on T4/RTX |
+| Active hrs/day | Max $/hr | Reasonable GPU                                                 |
+| -------------- | -------- | -------------------------------------------------------------- |
+| 3              | $1.10    | H100 80GB on Vast (occasional) or A100 on RunPod               |
+| 5              | $0.66    | A100 SXM4 80GB on Vast (the worked example above)              |
+| 8              | $0.42    | A40 48GB on Vast (smaller context, slower prefill)             |
+| 12             | $0.28    | Hard to hit at this quality tier — consider 7B model on T4/RTX |
 
 If you can absorb a higher budget (say $200/month), the easiest upgrade is going to H100 for the same 5 hours/day — speed nearly doubles, total cost lands around $150–180/month.
 
@@ -97,6 +97,6 @@ If you're using the agent enough that 5 hours/day isn't enough, and going to 8+ 
 
 - **Anthropic Claude Sonnet 4.x**: ~$3/M input, ~$15/M output. 5 hours of coding-agent use ≈ 2-5M output tokens/day = $30-75/day = $900-2250/month. So self-hosted wins by 10-25× at this usage tier.
 - **OpenAI GPT-4o**: similar order of magnitude.
-- **Together AI / Fireworks (hosted Qwen3.6-27B)**: ~$0.20/M output. 5M tokens/day = $30/month. *Cheaper than self-hosted* if your usage fits API-style request/response patterns.
+- **Together AI / Fireworks (hosted Qwen3.6-27B)**: ~$0.20/M output. 5M tokens/day = $30/month. _Cheaper than self-hosted_ if your usage fits API-style request/response patterns.
 
 The break-even is roughly: if you're doing high-throughput, latency-tolerant work (batch jobs, async agents), hosted APIs win. If you're doing interactive coding where startup latency and tail latency matter, self-hosted with a long-running pod wins.
