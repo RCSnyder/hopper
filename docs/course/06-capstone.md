@@ -95,12 +95,12 @@ Same agent, same context, two screens over the lifetime of the conversation. Tha
 
 The handoff above proves the terminal session survives. Now prove the setup can do real coding work across the same laptop → phone → laptop loop.
 
-Run scenario 4 in [`course/test/SCENARIOS.md`](test/SCENARIOS.md). It asks Pi to add a `clear` subcommand to the sample TODO app on the laptop, then write the test from the phone, then finish back on the laptop. If you skipped scenarios 1-3 earlier, run those first; scenario 4 assumes the bug fix and priority feature are already done.
+Run scenario 4 in [`docs/course/test/SCENARIOS.md`](test/SCENARIOS.md). It asks Pi to add a `clear` subcommand to the sample TODO app on the laptop, then write the test from the phone, then finish back on the laptop. If you skipped scenarios 1-3 earlier, run those first; scenario 4 assumes the bug fix and priority feature are already done.
 
 After scenario 4's phone handoff, run the test suite from your laptop:
 
 ```bash
-cd ~/code/hopper/course/test
+cd ~/code/hopper/docs/course/test
 ./run-tests.sh
 ```
 
@@ -126,12 +126,12 @@ The goal is pod gone and billing stopped. The tmux session is optional: detach i
 ## References
 
 - [Lesson 05 — phone setup](05-pi.md) — Termius + Tailscale wiring, set up before you got here.
-- `course/test/SCENARIOS.md` scenario 4 — the same handoff exercised on a real coding task with a passing test suite at the end.
+- `docs/course/test/SCENARIOS.md` scenario 4 — the same handoff exercised on a real coding task with a passing test suite at the end.
 
 ## Checkpoint
 
 - [ ] You started a Pi session on your laptop, detached, reattached from your phone, typed a prompt that landed in the same conversation, and reattached again on your laptop.
-- [ ] You ran scenario 4 in `course/test/SCENARIOS.md` and `./run-tests.sh` ended with all 8 tests passing.
+- [ ] You ran scenario 4 in `docs/course/test/SCENARIOS.md` and `./run-tests.sh` ended with all 8 tests passing.
 - [ ] You can name what just happened in five facts:
   1.  **The agent process is the persistent thing**, not the device. Pi never restarted.
   2.  **tmux is what makes that possible.** Without it, closing the laptop terminal would have killed Pi.

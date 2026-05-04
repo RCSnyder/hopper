@@ -41,7 +41,7 @@ architecture:
     src/profiles/*.env: Per-model + per-host configs (qwen3.6-27b-4b on a100/h100/vast)
     src/setup-vllm.sh: Runs on the pod; installs vLLM, brings up Tailscale, starts the server
     src/remote-session.sh: Mac-side helper for named tmux workspaces over Tailscale (mobile dev)
-    docs/: Vendor-specific runbooks (Vast bugs, H100/A100 vLLM quirks)
+    docs/: Course, cost analysis, GPU runbook, and archived spike notes
 
 contract:
   output: A stable Tailscale hostname (default $TAILSCALE_HOSTNAME) serving OpenAI-compatible vLLM at :8000.

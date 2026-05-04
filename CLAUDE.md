@@ -24,7 +24,7 @@ The repo is small and deliberate. Resist abstractions, fallbacks, and "while I'm
 
 Vendor CLIs lie often (Vast's `gpu_ram` filter silently returns zero results, `--ssh` provisions but doesn't start, `destroy` prompts interactively, hosts go offline mid-session). When something fails:
 
-- First check whether the CLI itself is the bug — `docs/VAST_AUTOMATION_LESSONS.md` catalogs 13 confirmed Vast quirks. Don't layer guardrails on top of a vendor-CLI bug; document it and work around it explicitly.
+- First check whether the CLI itself is the bug — `docs/gpu-runbook.md` summarizes confirmed Vast quirks and links to the archived session notes. Don't layer guardrails on top of a vendor-CLI bug; document it and work around it explicitly.
 - Don't assume a CLI flag works because it's documented. Verify with `--raw` output.
 - The supervise loop is cost/hours-only by design. Don't add health recovery — that's a separate concern that was deliberately dropped.
 

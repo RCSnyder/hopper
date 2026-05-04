@@ -317,7 +317,7 @@ until ssh -i ~/.ssh/id_ed25519 -p $POD_PORT root@$POD_IP \
 done
 
 # 3. Bench:
-python3 /tmp/bench_pods.py    # see scripts/H100_A100_FIXES.md repo
+python3 /tmp/bench_pods.py    # see docs/archive/h100-a100-fixes.md
 
 # 4. Auto-terminate after N hours:
 DAILY_HOURS=2 PROFILE=qwen3.6-27b-awq-h100 \

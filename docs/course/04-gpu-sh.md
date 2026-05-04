@@ -130,7 +130,7 @@ Two facts about the supervisor's narrowness:
 - `src/lib/gpu-common.sh` — env loading, spend log, supervise loop. `compute_spend_today` is around line 271 — forty lines of awk paired with the while-true. Worth reading; this is the math your money depends on.
 - `src/vendors/vast.sh` — Vast-specific create/terminate/status logic.
 - `src/setup-vllm.sh` — what runs on the pod after SSH is up.
-- `docs/VAST_AUTOMATION_LESSONS.md` — Vast quirks with workarounds.
+- [GPU runbook](../gpu-runbook.md) — Vast quirks with workarounds.
 - [vLLM docs](https://docs.vllm.ai/) and the [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat) — the contract vLLM implements.
 
 ## Checkpoint

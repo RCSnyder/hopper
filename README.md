@@ -2,7 +2,7 @@
 
 Rent a GPU, run vLLM on it, and stop paying once the daily budget is gone. Works against Vast.ai and RunPod, with Tailscale handling the network so the pod is reachable by hostname from anywhere.
 
-> **New here?** There's a course that walks you from zero to a personal coding agent running on a rented GPU, reachable from your laptop and your phone. Start at [`course/README.md`](course/README.md).
+> **New here?** There's a course that walks you from zero to a personal coding agent running on a rented GPU, reachable from your laptop and your phone. Start at [`docs/course/README.md`](docs/course/README.md).
 
 ## Quickstart
 
@@ -41,8 +41,8 @@ PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast terminate
 | `src/profiles/*.env`    | Per-model + per-GPU configs. Loaded via `PROFILE=name`.                |
 | `src/setup-vllm.sh`     | Runs on the pod; installs vLLM, joins Tailscale, serves the model.     |
 | `src/remote-session.sh` | Mac-side tmux helper for mobile sessions over Tailscale.               |
-| `course/`               | End-to-end course: zero → personal coding agent on a rented GPU.       |
-| `docs/`                 | Vendor-specific runbooks (Vast bugs, H100/A100 vLLM quirks).           |
+| `docs/course/`          | End-to-end course: zero → personal coding agent on a rented GPU.       |
+| `docs/`                 | Course, cost analysis, GPU runbook, and archived spike notes.          |
 
 ## Commands
 
@@ -79,11 +79,11 @@ SUPERVISOR_GRACE_SECS=60    # countdown before terminate
 
 ## Setup guides
 
-- [Course lesson 05](course/05-pi.md): Pi at `~/.pi/agent/models.json` pointed at the vLLM endpoint, plus Termius (phone → Tailscale → Mac → tmux) and Cline (VS Code → vLLM) configured against the same hostname. The full course (`course/README.md`) walks through provisioning end to end.
+- [Course lesson 05](docs/course/05-pi.md): Pi at `~/.pi/agent/models.json` pointed at the vLLM endpoint, plus Termius (phone → Tailscale → Mac → tmux) and Cline (VS Code → vLLM) configured against the same hostname. The full course (`docs/course/README.md`) walks through provisioning end to end.
 
 ## Known gotchas
 
-See `spec/project.yaml` `gotchas:` for the full list, and `docs/VAST_AUTOMATION_LESSONS.md` / `docs/H100_A100_FIXES.md` for vendor-specific war stories.
+See `spec/project.yaml` `gotchas:` for the full list, and `docs/gpu-runbook.md` for vendor-specific war stories.
 
 ## References
 

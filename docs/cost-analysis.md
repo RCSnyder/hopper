@@ -38,7 +38,7 @@ That's the budget. Everything below is how to hit it.
 ### Why Vast.ai (not RunPod)
 
 - **RunPod** is reliable and predictable at ~$0.69/hr for equivalent A100. Better for production-style use.
-- **Vast.ai** is a marketplace: same hardware can be 30% cheaper, but the platform has rough edges (see `VAST_AUTOMATION_LESSONS.md` for the catalog of 13 bugs). For personal use where you can absorb the occasional "host got reclaimed" moment, the 30% stacks up fast.
+- **Vast.ai** is a marketplace: same hardware can be 30% cheaper, but the platform has rough edges (see `gpu-runbook.md` for the current runbook and archived bug catalog). For personal use where you can absorb the occasional "host got reclaimed" moment, the 30% stacks up fast.
 
 If you spend less than 3 hours/day, RunPod's reliability is probably worth the 30% premium. Above that, Vast wins on cost even with the friction.
 

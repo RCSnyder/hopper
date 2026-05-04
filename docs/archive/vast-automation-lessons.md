@@ -78,10 +78,10 @@ direct-port-mapping refactor.
    - Pros: avoids bug 11 entirely. Cons: not all hosts allow public-IP exposure; more parsing.
 
 3. **Already-tracked TODOs from spike validation** (separate from this automation work):
-   - Polling fix in `setup-vllm.sh:stop_existing_vllm` (B2 architect finding from VAST_SPIKE_TEST_SCENARIOS.md)
+   - Polling fix in `setup-vllm.sh:stop_existing_vllm` (B2 architect finding from `vast-spike-test-scenarios.md`)
    - Portable `today_start` in `compute_spend_today`/`compute_hours_today` in `lib/gpu-common.sh` (C2 long-context retention finding)
 
-4. **Stage 3 of refactor** (still owed): flip default vendor in `gpu.sh` from runpod to vast, update help text, update `H100_A100_FIXES.md` examples.
+4. **Stage 3 of refactor** (still owed): flip default vendor in `gpu.sh` from runpod to vast, update help text, update `h100-a100-fixes.md` examples.
 
 5. **Fix the broken `setup-vllm.sh:99` pip install** if a future agent run uses a fresh tagless image — already added `--timeout 120 --retries 5` in this session as a defensive measure.
 

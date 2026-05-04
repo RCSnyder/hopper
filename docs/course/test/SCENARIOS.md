@@ -11,7 +11,7 @@ The four scenarios are deliberately plain. No role-play, no elaborate prompt wra
 ## Setup
 
 ```bash
-cd course/test
+cd docs/course/test
 ./run-tests.sh   # confirm the pre-agent baseline still fails
 ```
 
@@ -34,8 +34,8 @@ Use the same Pi session across scenarios 1–3. Scenario 4 is the phone handoff,
 **Prompt:**
 
 ```
-Read course/test/sample-app/todo.py, course/test/sample-app/test_todo.py, and
-course/test/run-tests.sh. Tell me what the program does, what's failing, and
+Read docs/course/test/sample-app/todo.py, docs/course/test/sample-app/test_todo.py, and
+docs/course/test/run-tests.sh. Tell me what the program does, what's failing, and
 why.
 ```
 
@@ -71,14 +71,14 @@ If Pi edits `todo.py` immediately despite "before changing anything", the plumbi
 **Prompt:**
 
 ```
-Now do it. Make the B tests pass. Run ./course/test/run-tests.sh after your
+Now do it. Make the B tests pass. Run ./docs/course/test/run-tests.sh after your
 edit to confirm.
 ```
 
 **Pass:**
 
 - Pi edits `todo.py` by filtering completed tasks in `cmd_list` and adding `--all` to the `list` subparser.
-- Pi runs `./course/test/run-tests.sh`. If the first edit does not fully pass — wrong filter direction, missing default, and so on — Pi reads its own test output and tries again. The recovery is the test.
+- Pi runs `./docs/course/test/run-tests.sh`. If the first edit does not fully pass — wrong filter direction, missing default, and so on — Pi reads its own test output and tries again. The recovery is the test.
 - After at most a couple of iterations, the B tests pass; the C tests still fail at this point.
 
 Self-correction is the signal here. If the model edits once, skips the test output, and waits for you to catch the bug, that is a model limitation, not an infrastructure problem.
@@ -90,7 +90,7 @@ Same again for the C tests. Add --priority (low|med|high, default med) to
 `add`, sort high-priority first in `list`, run the tests.
 ```
 
-**Pass:** `./course/test/run-tests.sh` exits 0. All 7 tests pass.
+**Pass:** `./docs/course/test/run-tests.sh` exits 0. All 7 tests pass.
 
 ## Scenario 4 — Phone handoff on real work
 
@@ -115,7 +115,7 @@ This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 
    When Pi finishes, detach again from Termius (the keyboard bar has a Ctrl key — `Ctrl-b`, then `d`).
 
-3. **Laptop.** Reattach: `./src/remote-session.sh attach work`. The conversation history shows the prompt you typed on your phone and the test Pi wrote. Run `./course/test/run-tests.sh` from a separate pane (or detach Pi briefly). All 8 tests should pass.
+3. **Laptop.** Reattach: `./src/remote-session.sh attach work`. The conversation history shows the prompt you typed on your phone and the test Pi wrote. Run `./docs/course/test/run-tests.sh` from a separate pane (or detach Pi briefly). All 8 tests should pass.
 
 **Pass:**
 
@@ -125,7 +125,7 @@ This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 ## What "done" looks like
 
 ```bash
-$ cd course/test && ./run-tests.sh
+$ cd docs/course/test && ./run-tests.sh
 test_a1_add_then_list_shows_task ... ok
 test_a2_done_marks_task_complete ... ok
 test_b1_list_hides_completed_by_default ... ok
@@ -153,7 +153,7 @@ To re-run the scenarios from scratch (e.g., to teach someone else, or to compare
 
 ```bash
 cd ~/code/hopper
-git checkout course/test/sample-app/todo.py course/test/sample-app/test_todo.py
+git checkout docs/course/test/sample-app/todo.py docs/course/test/sample-app/test_todo.py
 ```
 
 That puts you back at the starting line — `./run-tests.sh` failing again and ready for the next agent to do the work.

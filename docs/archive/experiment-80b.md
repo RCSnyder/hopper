@@ -182,4 +182,4 @@ different tool-call format. TBD based on Cline compatibility testing.
 - `scripts/legacy/setup-ollama.sh` — moved aside, not deleted
 - `scripts/README.md` — rewritten for vLLM flow
 - `scripts/.gitignore` — new, hides state + secrets
-- `scripts/EXPERIMENT_80B.md` — this file
+- `docs/archive/experiment-80b.md` — this file

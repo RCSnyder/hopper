@@ -87,7 +87,7 @@ pick the winner, and patch its OFFER_ID into VAST_OFFER_ID in
 src/profiles/qwen3.6-27b-4b-vast.env.
 ```
 
-If the wrapper returns no offers, do not immediately lower the VRAM floor. Check `docs/VAST_AUTOMATION_LESSONS.md` first, then rerun the search later; Vast marketplace inventory moves throughout the day.
+If the wrapper returns no offers, do not immediately lower the VRAM floor. Check the [GPU runbook](../gpu-runbook.md) first, then rerun the search later; Vast marketplace inventory moves throughout the day.
 
 ### Pin the offer into the profile
 
@@ -122,7 +122,7 @@ You should see your key listed. From now on, `vastai create instance --ssh` will
 
 - [Vast.ai CLI docs](https://vast.ai/docs/cli/commands) — `search`, `create instance`, `destroy instance`, the full surface.
 - [Vast offer search syntax](https://vast.ai/docs/cli/commands#search-offers) — every filter you can put in the query string.
-- `docs/VAST_AUTOMATION_LESSONS.md` — 13 confirmed Vast quirks with workarounds. Worth skimming before your first failure.
+- [GPU runbook](../gpu-runbook.md) — confirmed Vast quirks with workarounds. Worth skimming before your first failure.
 
 ## Checkpoint
 
