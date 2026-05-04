@@ -39,7 +39,7 @@ PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast terminate
 | `src/vendors/runpod.sh` | RunPod implementation.                                                 |
 | `src/vendors/vast.sh`   | Vast.ai implementation.                                                |
 | `src/profiles/*.env`    | Per-model + per-GPU configs. Loaded via `PROFILE=name`.                |
-| `src/setup-vllm.sh`     | Runs on the pod; installs vLLM, joins Tailscale, serves the model.    |
+| `src/setup-vllm.sh`     | Runs on the pod; installs vLLM, joins Tailscale, serves the model.     |
 | `src/remote-session.sh` | Mac-side tmux helper for mobile sessions over Tailscale.               |
 | `course/`               | End-to-end course: zero → personal coding agent on a rented GPU.       |
 | `docs/`                 | Vendor-specific runbooks (Vast bugs, H100/A100 vLLM quirks).           |
@@ -62,7 +62,7 @@ Vendors: `runpod`, `vast`. Default vendor controlled by `DEFAULT_GPU_VENDOR` (fa
 
 ## Supervisor
 
-The supervisor is a cost/hours watchdog, not a health-recovery agent. When it hits the budget or hours cap, it notifies you, counts down `SUPERVISOR_GRACE_SECS` (default 60s) so you can finish or Ctrl+C to abort, then terminates. It does not try to restart things.
+The supervisor is a cost/hours watchdog. When it hits the budget or hours cap, it notifies you, counts down `SUPERVISOR_GRACE_SECS` (default 60s) so you can finish or Ctrl+C to abort, then terminates. It does not restart things.
 
 ```
 DAILY_BUDGET=5              # $/day before terminate
@@ -77,11 +77,9 @@ SUPERVISOR_GRACE_SECS=60    # countdown before terminate
 2. Implement `<name>_create`, `<name>_terminate`, `<name>_ssh`, `<name>_status`, `<name>_logs`. `<name>_tunnel` is optional.
 3. `<name>_supervise` and `<name>_spend` can be one-liners — delegate to `supervise_loop` and `compute_spend_today` in `src/lib/gpu-common.sh`.
 
-## End-to-end setup guides
+## Setup guides
 
-- [Termius mobile setup](docs/setup-termius.md) — Android phone → Tailscale → Mac → tmux workspaces. The Mac stays on at home (lid closed is fine) and acts as the persistent jump host; Termius on the phone attaches to the tmux session so you can supervise a pod on the go without carrying a laptop.
-- [Cline setup](docs/setup-cline.md) — VS Code extension pointed at the vLLM endpoint. Change two settings, done.
-- [Pi coding agent](https://shittycodingagent.ai) is configured at `~/.pi/agent/models.json` to point at the same Tailscale endpoint Cline uses. The course (`course/README.md`) walks through a full Pi setup end to end.
+- [Course lesson 05](course/05-pi.md): Pi at `~/.pi/agent/models.json` pointed at the vLLM endpoint, plus Termius (phone → Tailscale → Mac → tmux) and Cline (VS Code → vLLM) configured against the same hostname. The full course (`course/README.md`) walks through provisioning end to end.
 
 ## Known gotchas
 
@@ -89,4 +87,4 @@ See `spec/project.yaml` `gotchas:` for the full list, and `docs/VAST_AUTOMATION_
 
 ## References
 
-- [Cost analysis: $100/month with 27B](docs/cost-analysis.md) — how the GPU and model choices shake out on a real budget, including the break-even against Claude API pricing.
+- [Cost analysis: $100/month with 27B](docs/cost-analysis.md): how the GPU and model choices shake out on a real budget
