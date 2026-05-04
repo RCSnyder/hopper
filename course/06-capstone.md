@@ -112,15 +112,16 @@ The pod has been up since `vast create`, and the supervisor has been watching si
 
 ```bash
 # From inside the tmux session:
-exit                              # close Pi
-exit                              # close the tmux session
+/quit                              # close Pi and return to the tmux shell
+# Press Ctrl-b, then d, if you want to keep the tmux session for tomorrow.
+# Or run `exit` once more if you want to close the tmux session too.
 
 # From a normal shell:
 PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast terminate   # stop the GPU bill
 PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast spend       # what did today actually cost?
 ```
 
-Either way, the goal is the same: pod gone, billing stopped, tmux session still on your laptop for tomorrow.
+The goal is pod gone and billing stopped. The tmux session is optional: detach it if you want the shell workspace waiting tomorrow, or exit it if you are done.
 
 ## References
 

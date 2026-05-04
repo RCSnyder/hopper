@@ -10,7 +10,7 @@ Vast is a marketplace: datacenters and individuals list spare GPUs. That is why 
 
 - **Per-second billing + on-demand provisioning.** These two together make "rent for an hour, terminate, rent again tomorrow" realistic. You will do this often, so the workflow has to be boring.
 - **Offers come and go.** A specific listing on the marketplace is identified by an offer ID. Today's cheapest A100 may not exist tomorrow — that's normal, just rerun the search.
-- **The `gpu_ram>=N` filter is essential.** Many "A100 SXM4" listings are 40GB cards; a 27B model with 65K context will not fit. Always filter `gpu_ram>=80000` (in MB).
+- **The 80GB VRAM floor is essential.** Many "A100 SXM4" listings are 40GB cards; a 27B model with 65K context will not fit. Vast's raw CLI `gpu_ram>=N` filter has returned false zero-result searches in practice, so use the repo's `gpu.sh vast search` wrapper. It asks Vast for a broader raw list, then filters `gpu_ram` locally.
 
 ## How
 
@@ -65,36 +65,36 @@ The course's default model is Qwen3.6-27B at AWQ-INT4 quantization, served at 65
 - **KV cache.** Scales with context length and batch. At 65K tokens this model's KV cache lands around 10–15GB before you add concurrent requests.
 - **Activations + framework overhead.** A few GB more.
 
-That's why the search filter is `gpu_ram>=80000` (MB). A 40GB A100 fits the weights but not the context; a 24GB consumer card doesn't fit either. 80GB gives comfortable headroom for batching and longer KV growth. If you swap to a smaller model or shorter context later, you can drop the floor — but for the course's default, 80GB is the right minimum. (vLLM's [memory-tuning docs](https://docs.vllm.ai/en/latest/serving/engine_args.html) cover the `--gpu-memory-utilization` knob if you want to push closer to the edge.)
+That's why the harness keeps an 80GB VRAM floor. A 40GB A100 fits the weights but not the context; a 24GB consumer card doesn't fit either. 80GB gives comfortable headroom for batching and longer KV growth. If you swap to a smaller model or shorter context later, you can drop the floor — but for the course's default, 80GB is the right minimum. (vLLM's [memory-tuning docs](https://docs.vllm.ai/en/latest/serving/engine_args.html) cover the `--gpu-memory-utilization` knob if you want to push closer to the edge.)
 
-### Search the marketplace (agent-first)
+### Search the marketplace
 
-The course rents a single A100 SXM4 80GB at the lowest hourly price. If you have access to a coding agent or an automated helper with shell access, prefer that first — it can run the search and patch the profile for you automatically. Drop this prompt into your agent (Claude Code, Codex, etc.):
+The course rents a single verified A100 SXM4 80GB at the lowest hourly price. Use the harness search, not a hand-written `vastai search offers ... gpu_ram>=80000` query:
+
+```bash
+PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search
+```
+
+`gpu.sh vast search` still calls Vast under the hood, but avoids the unreliable `gpu_ram>=N` CLI filter by doing the VRAM and GPU-name filtering locally. You'll get a table with `OFFER_ID`, `$/hr`, `GPU`, `VRAM`, CUDA, and location. Pick a verified offer with 80GB VRAM and a price you are comfortable paying.
+
+If you have access to a coding agent or an automated helper with shell access, you can ask it to run the wrapper and patch the profile for you:
 
 ```
 Find me the cheapest verified Vast offer with an A100 SXM4,
 at least 80GB VRAM, ≥100GB disk, on-demand (not interruptible).
-Use `vastai search offers` with the right filters, pick the winner,
-and patch its `id` into VAST_OFFER_ID in
+Use `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search`,
+pick the winner, and patch its OFFER_ID into VAST_OFFER_ID in
 src/profiles/qwen3.6-27b-4b-vast.env.
 ```
 
-If you would rather do it by hand, use the CLI search directly:
-
-```bash
-vastai search offers \
-  'gpu_name=A100_SXM4 num_gpus=1 verified=true rentable=true gpu_ram>=80000' \
-  --order 'dph_total' --raw | jq '.[0]'
-```
-
-You'll get a JSON blob with fields like `id` (the offer ID), `dph_total` (dollars per hour), `gpu_name`, `gpu_ram` (MB).
+If the wrapper returns no offers, do not immediately lower the VRAM floor. Check `docs/VAST_AUTOMATION_LESSONS.md` first, then rerun the search later; Vast marketplace inventory moves throughout the day.
 
 ### Pin the offer into the profile
 
-Take the `id` field and paste it into `src/profiles/qwen3.6-27b-4b-vast.env`:
+Take the `OFFER_ID` value from the search table and paste it into `src/profiles/qwen3.6-27b-4b-vast.env`:
 
 ```bash
-VAST_OFFER_ID="<paste the id from the JSON above>"
+VAST_OFFER_ID="<paste the OFFER_ID from the search table>"
 ```
 
 That file is the input to `gpu.sh` in [lesson 04](04-gpu-sh.md). By pinning the offer now, [lesson 04](04-gpu-sh.md) is one command (`gpu.sh vast create`) instead of two steps.
@@ -127,7 +127,7 @@ You should see your key listed. From now on, `vastai create instance --ssh` will
 ## Checkpoint
 
 - [ ] `VAST_API_KEY` is set in `src/.env` and `vastai show user` prints your account and credit balance.
-- [ ] `vastai search offers '... gpu_ram>=80000' --order 'dph_total' --raw | jq '.[0].dph_total'` prints a number.
+- [ ] `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search` prints at least one 80GB A100 SXM4 offer.
 - [ ] `vastai show ssh-keys` includes your laptop's public key.
 - [ ] `VAST_OFFER_ID` in `src/profiles/qwen3.6-27b-4b-vast.env` is set to a fresh offer `id`.
 - [ ] **Takeaway:** by-the-second billing on a marketplace is the design choice that makes the ~5-hour/day shape economically possible; a managed cloud with hourly-or-larger minimums wouldn't.

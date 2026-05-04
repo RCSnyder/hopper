@@ -61,6 +61,15 @@ Watch for these milestones:
 - `Tailscale up. Hostname: vllm-qwen27b-vast` — the pod is on your tailnet
 - `vLLM server started.` — model loaded and serving
 
+If provisioning stalls or fails, check the failure point before retrying:
+
+- **Image pull delay.** Fresh Vast hosts can spend 10–15 minutes pulling the CUDA/PyTorch image before SSH is ready. The create command prints status while it waits; do not cancel just because the first few minutes are quiet.
+- **SSH not ready.** If the instance exists but SSH never becomes reachable, run `vastai show instances --raw | jq '.[0] | {id, actual_status, status_msg, ssh_host, ssh_port}'` and check whether Vast is still loading or has reported a host-side error.
+- **Missing SSH key.** If you see permission errors, confirm `vastai show ssh-keys` includes your laptop's public key from [lesson 03](03-vast-ai.md), then terminate the failed pod and create a fresh one.
+- **Bad or stale offer ID.** If Vast rejects the offer or creates the wrong shape of machine, rerun `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search` and update `VAST_OFFER_ID`.
+- **Tailscale auth failure.** If SSH works but the pod never appears in `tailscale status`, check that `TAILSCALE_AUTHKEY` in `src/.env` is non-empty, unexpired, reusable, ephemeral, and pre-approved.
+- **vLLM still loading.** If Tailscale is up but `/v1/models` hangs, run `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast logs`. Model download and load can take several more minutes on a fresh pod.
+
 3. **Start the supervisor**
 
 Run this in a second terminal or tmux pane before you continue:
