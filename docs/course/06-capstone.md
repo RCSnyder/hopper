@@ -44,7 +44,7 @@ Open a fresh terminal:
 cd ~/code/hopper
 
 # Start (or attach to) a named tmux session.
-./src/remote-session.sh start work ~/code/some-project
+remote-session start work ~/code/some-project
 
 # Inside tmux, drop into Pi:
 pi --provider vllm-vast --model cyankiwi/Qwen3.6-27B-AWQ-INT4
@@ -66,7 +66,7 @@ Open Termius. Tap your laptop host. You're at your laptop's shell, on your phone
 
 ```
 cd ~/code/hopper
-./src/remote-session.sh attach work
+remote-session attach work
 ```
 
 Pi is right there. The conversation you started on the laptop is on your phone's screen. Type a follow-up — the on-screen keyboard works, terminal mode in Termius supports `Tab` and arrow keys via the bar at the top:
@@ -75,14 +75,16 @@ Pi is right there. The conversation you started on the laptop is on your phone's
 ok now propose how to test improvement #2
 ```
 
-Watch Pi work. When you're satisfied, **detach again**: in Termius, the gesture for `Ctrl-b d` is usually long-press the keyboard's `Ctrl` key, then `b`, then `d`. Termius lets you remap; check your settings.
+Watch Pi work. When you're satisfied, **detach again** with `Ctrl-b d`. Sending `Ctrl` from a phone keyboard varies — figure out your device's path once, then make it one tap: in Termius, Settings → Snippets → New Snippet, body `\x02d` (the literal byte for `Ctrl-b` followed by `d`), bind it to the action bar.
+
+Worst case, just close Termius — tmux keeps the session running on the laptop and you reattach normally next time.
 
 Close Termius.
 
 ### Act 3 — Back to the laptop
 
 ```
-./src/remote-session.sh attach work
+remote-session attach work
 ```
 
 Pi is still there. The phone's prompts are in the conversation history. Continue:
@@ -151,11 +153,9 @@ You now have the basic personal coding-agent loop working. Natural next experime
 - **Use a hosted model when the GPU is down.** Pi has built-in providers for Anthropic, OpenAI, Google, and others — drop the `--provider` flag (or pick one in `/model`) and you're talking to Claude or GPT instead. Cheaper than keeping a pod up at 2am for one quick question.
 - **Read the harness.** `src/gpu.sh` and `src/lib/gpu-common.sh` together are under 600 lines of bash. The whole budget-guard math is one awk script. Worth understanding.
 
-## Closing thoughts
-
 The starting question was whether Claude-style remote control can be built on infrastructure you control. The answer is yes, if each layer keeps a clear job and talks to the next one through a simple contract.
 
-That is the course. Thank you for your time.
+That's all for this course and thank you for your time.
 
 ---
 

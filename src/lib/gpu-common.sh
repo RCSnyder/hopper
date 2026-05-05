@@ -359,6 +359,45 @@ supervise_cap_hit_grace() {
   done
 }
 
+# ---------------------------------------------------------------------------
+# Auto-supervise — spawn the budget watchdog in a detached tmux session
+# named "guard" so it survives the terminal that ran `create`. The watchdog
+# itself is the internal __supervise command (see <vendor>___supervise in
+# each vendor file); there is no user-facing `supervise` verb.
+#
+# Gated on AUTO_SUPERVISE=1 (default) and tmux being installed.
+# Shared by every vendor's create/terminate path.
+# ---------------------------------------------------------------------------
+AUTO_SUPERVISE_SESSION="${AUTO_SUPERVISE_SESSION:-guard}"
+
+autosupervise_start() {
+  local vendor="$1"
+  [ "${AUTO_SUPERVISE:-1}" = "1" ] || return 0
+  if ! command -v tmux >/dev/null 2>&1; then
+    echo "AUTO_SUPERVISE: tmux not found — install tmux to enable the budget watchdog, or run 'gpu.sh $vendor terminate' manually before your daily cap." >&2
+    return 0
+  fi
+  if tmux has-session -t "$AUTO_SUPERVISE_SESSION" 2>/dev/null; then
+    echo "AUTO_SUPERVISE: tmux session '$AUTO_SUPERVISE_SESSION' already running — leaving it alone."
+    return 0
+  fi
+  local profile_env=""
+  [ -n "$PROFILE" ] && profile_env="PROFILE='$PROFILE' "
+  tmux new-session -d -s "$AUTO_SUPERVISE_SESSION" -c "$SCRIPT_DIR/.." \
+    "${profile_env}'$SCRIPT_DIR/gpu.sh' $vendor __supervise"
+  echo "AUTO_SUPERVISE: budget supervisor running in tmux session '$AUTO_SUPERVISE_SESSION'. Attach: tmux attach -t $AUTO_SUPERVISE_SESSION (set AUTO_SUPERVISE=0 to disable)."
+}
+
+autosupervise_stop() {
+  command -v tmux >/dev/null 2>&1 || return 0
+  tmux has-session -t "$AUTO_SUPERVISE_SESSION" 2>/dev/null || return 0
+  # Send Ctrl-C so supervise_loop's INT trap fires the "Stopped by user" notify.
+  tmux send-keys -t "$AUTO_SUPERVISE_SESSION" C-c 2>/dev/null || true
+  sleep 1
+  tmux kill-session -t "$AUTO_SUPERVISE_SESSION" 2>/dev/null || true
+  echo "AUTO_SUPERVISE: tmux session '$AUTO_SUPERVISE_SESSION' stopped."
+}
+
 supervise_loop() {
   local terminate_fn="$1" label="${2:-Pod}"
 

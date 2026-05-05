@@ -6,7 +6,12 @@
 #   gpu.sh <command> [args]            vendor defaults to $DEFAULT_GPU_VENDOR (fallback: vast)
 #
 # Vendors: runpod, vast
-# Commands: create | ssh | tunnel | terminate | status | health | spend | logs | restart-vllm | supervise
+# Commands: create | ssh | tunnel | terminate | status | health | spend | logs | restart-vllm
+#
+# create auto-launches the budget supervisor in a tmux session named "guard"
+# (set AUTO_SUPERVISE=0 to opt out). terminate stops it. There is no separate
+# `supervise` verb — the implementation is reachable internally as
+# __supervise but isn't part of the user-facing command surface.
 
 set -euo pipefail
 
@@ -17,7 +22,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # If $1 matches a known command name, treat it as the command and use the
 # default vendor. Otherwise treat $1 as the vendor and $2 as the command.
 # ---------------------------------------------------------------------------
-KNOWN_COMMANDS="create|ssh|tunnel|terminate|status|health|spend|logs|restart-vllm|supervise"
+KNOWN_COMMANDS="create|ssh|tunnel|terminate|status|health|spend|logs|restart-vllm|__supervise"
 
 _is_command() {
   printf '%s' "$1" | grep -qE "^($KNOWN_COMMANDS)$"
@@ -71,9 +76,11 @@ usage() {
   echo "  spend          Show today's accumulated pod spend"
   echo "  logs           Tail /workspace/vllm.log on the pod"
   echo "  restart-vllm   Restart vLLM without recreating pod"
-  echo "  terminate      Delete the pod (network volume survives)"
-  echo "  supervise      Watchdog loop: auto-recreate on spot interruption,"
-  echo "                   auto-restart vLLM if it dies, kill on budget hit"
+  echo "  terminate      Delete the pod (network volume survives) and stop the supervisor"
+  echo ""
+  echo "Budget supervisor: auto-launched by 'create' in a tmux session named 'guard'."
+  echo "  Attach to watch:   tmux attach -t guard"
+  echo "  Opt out:           AUTO_SUPERVISE=0 \$0 <vendor> create"
   echo ""
   echo "Examples:"
   echo "  $0 vast create"

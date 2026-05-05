@@ -6,6 +6,12 @@ This is where the rented GPU turns into an LLM API you can actually call. `gpu.s
 
 At the end of the lesson, you should have a pod running, a `/v1/models` response from vLLM, and a basic feel for how the harness is stitched together.
 
+## Why
+
+[Lesson 03](03-vast-ai.md) ended with a pinned offer ID and a verified API key which is more like a recipe, not a running machine. Turning that recipe into a callable model server by hand is six error-prone steps: `vastai create`, wait for SSH, copy the setup script, install vLLM, join the tailnet, start the server. Running that loop every morning is the fastest way to abandon the workflow.
+
+`gpu.sh` collapses those steps into one command and adds the one piece you can't safely skip: a budget watchdog that terminates the pod when your daily cap is hit. The harness exists so the daily on/off rhythm stays boring and so a forgotten pod can't quietly burn $144 over a long weekend.
+
 ## What you should know about this
 
 The harness has five moving parts:
@@ -72,17 +78,21 @@ If provisioning stalls or fails, check the failure point before retrying:
 - **Tailscale auth failure.** If SSH works but the pod never appears in `tailscale status`, check that `TAILSCALE_AUTHKEY` in `src/.env` is non-empty, unexpired, reusable, ephemeral, and pre-approved.
 - **vLLM still loading.** If Tailscale is up but `/v1/models` hangs, run `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast logs`. Model download and load can take several more minutes on a fresh pod.
 
-3. **Start the supervisor**
+3. **The supervisor is already running**
 
-Run this in a second terminal or tmux pane before you continue:
+`gpu.sh vast create` ends by spawning the supervisor in a detached tmux session called `guard` so it survives the terminal that ran `create`. You don't need a second terminal. To watch the heartbeat:
 
 ```bash
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast supervise
+tmux attach -t guard      # see the loop polling every 30s; Ctrl-b d to leave it running
 ```
 
-You should see a heartbeat every 30 seconds. Leave it running while the pod is up; this is the backstop that terminates the pod when the budget cap is hit.
+`gpu.sh vast terminate` stops the `guard` session as part of teardown — no zombie supervisor against a dead pod.
 
-4. **Confirm the endpoint answers**
+> ⚠️ **The supervisor still depends on the host being awake.** If your laptop sleeps, the tmux session pauses and the GPU keeps billing. Keep the laptop lid open while a pod is up.
+>
+> If you don't want the auto-launched tmux session — running headless, scripting against the harness, want a different session name — set `AUTO_SUPERVISE=0` on the `create` line. The pod still comes up; you're just on the hook for terminating it manually before the daily cap.
+
+1. **Confirm the endpoint answers**
 
 ```bash
 curl -s http://vllm-qwen27b-vast:8000/v1/models | jq
@@ -137,11 +147,11 @@ Two facts about the supervisor's narrowness:
 
 ## Checkpoint
 
-- `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast create` ran end-to-end and the pod's Tailscale hostname appeared in `tailscale status`.
-- `curl http://<pod>:8000/v1/models | jq` returned a model.
-- `./src/gpu.sh vast supervise` polled and printed a heartbeat.
-- `./src/gpu.sh vast terminate` cleaned up cleanly and `./src/gpu.sh vast spend` printed a small number.
-- You can name what each of the three ideas (dispatcher, contract, guard) gives you and where it lives in the code.
+- [ ] `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast create` ran end-to-end and the pod's Tailscale hostname appeared in `tailscale status`.
+- [ ] `curl http://<pod>:8000/v1/models | jq` returned a model.
+- [ ] `tmux attach -t guard` shows the auto-launched supervisor printing a heartbeat every 30 seconds.
+- [ ] `./src/gpu.sh vast terminate` cleaned up cleanly and `./src/gpu.sh vast spend` printed a small number.
+- [ ] You can name what each of the three ideas (dispatcher, contract, guard) gives you and where it lives in the code.
 
 ## Next step
 

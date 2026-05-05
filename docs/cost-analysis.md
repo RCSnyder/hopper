@@ -44,10 +44,10 @@ If you spend less than 3 hours/day, RunPod's reliability is probably worth the 3
 
 ## How to stay under budget
 
-The supervisor enforces this automatically. In your shell:
+The supervisor enforces this automatically. Set the caps in `src/.env` (or inline on the `create` line) and the supervisor that `gpu.sh vast create` auto-launches in the `guard` tmux session will terminate the pod when either cap fires:
 
 ```bash
-DAILY_BUDGET=3 DAILY_HOURS=5 ./src/gpu.sh vast supervise
+DAILY_BUDGET=3 DAILY_HOURS=5 ./src/gpu.sh vast create
 ```
 
 - `DAILY_BUDGET=3` caps spend at $3/day = $90/month.

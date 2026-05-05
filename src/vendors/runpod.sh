@@ -356,7 +356,7 @@ runpod_create() {
     else
       echo "✅ Spot pod ready. vLLM serving $VLLM_MODEL on http://localhost:$LOCAL_PORT"
     fi
-    echo "   Run '$0 supervise' to auto-recreate on interruption."
+    echo "   Budget supervisor running in tmux session 'guard' (attach: tmux attach -t guard)."
     return 0
   fi
 
@@ -427,6 +427,8 @@ runpod_create() {
   echo "  $0 ssh          # shell on pod"
   echo "  $0 restart-vllm # bounce vLLM without recreating pod"
   echo "  $0 terminate    # delete pod (volume survives)"
+
+  autosupervise_start runpod
 }
 
 runpod_ssh() {
@@ -452,6 +454,7 @@ runpod_tunnel() {
 }
 
 runpod_terminate() {
+  autosupervise_stop
   resolve_pod_id
   detect_runpod_cli
   kill_existing_tunnel
@@ -568,6 +571,9 @@ runpod_restart_vllm() {
   echo "vLLM restarted. Tunnel (if any) should resume automatically once server is up."
 }
 
-runpod_supervise() {
+runpod___supervise() {
+  # Internal entry point invoked by the auto-launched tmux 'guard' session.
+  # Not a documented user verb; dispatched only via the private __supervise
+  # command name in gpu.sh.
   supervise_loop runpod_terminate "RunPod"
 }

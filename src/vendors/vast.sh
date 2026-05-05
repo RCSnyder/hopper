@@ -332,9 +332,12 @@ except Exception: pass" 2>/dev/null || true)"
   echo "  gpu.sh vast ssh         # shell on pod"
   echo "  gpu.sh vast status      # pod state + vLLM health"
   echo "  gpu.sh vast terminate   # delete pod"
+
+  autosupervise_start vast
 }
 
 vast_terminate() {
+  autosupervise_stop
   resolve_pod_id
   local instance_id="$POD_ID"
   echo "Terminating Vast instance $instance_id..."
@@ -576,12 +579,15 @@ vast_spend() {
   echo "Log: $SPEND_LOG"
 }
 
-vast_supervise() {
+vast___supervise() {
+  # Internal entry point invoked by the auto-launched tmux 'guard' session.
+  # Not a documented user verb; dispatched only via the private __supervise
+  # command name in gpu.sh.
   supervise_loop vast_terminate "Vast"
 }
 
 vast_health() {
-  echo "vast health: not yet implemented (supervise mode does cost/hours only)" >&2
+  echo "vast health: not yet implemented (the budget supervisor does cost/hours only)" >&2
   exit 1
 }
 
