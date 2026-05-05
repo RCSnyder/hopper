@@ -35,7 +35,9 @@ Every box in the diagram is a _slot_. The course fills each slot with one specif
 | Coding agent  | Pi          | CLI-native, runs inside tmux                                        |
 | Mobile client | Termius     | Mobile SSH client that handles keys gracefully on iOS/Android       |
 
-This table is not meant to lock you into these exact tools forever. Vast can become RunPod, Pi can become another CLI agent, and vLLM can become any OpenAI-compatible model server. The point is to keep the boundaries clean enough that swapping one layer does not force a rewrite of the others.
+This table is not meant to lock you into these exact tools forever. Vast can become RunPod, Pi can become another CLI agent, and vLLM can become any OpenAI-compatible model server. The point is to keep the boundaries clean enough that swapping one layer does not force a rewrite of the others. [Lesson 06](06-capstone.md)'s capstone exercises every row of this table at once.
+
+The default model is **Qwen3.6-27B at AWQ-INT4 quantization, served at 65K context** — about 14GB of weights plus 10–15GB of KV cache, which is why the harness keeps an 80GB VRAM floor. [Lesson 03](03-vast-ai.md) has the sizing math if you want to swap in a different model.
 
 ## Design principles
 
@@ -86,6 +88,23 @@ tmux -V && jq --version && git --version && tailscale version && vastai --versio
 ```
 
 If any of those fail, fix it before starting the course.
+
+### Clone the repo and add a shortcut
+
+The lessons reference `~/code/hopper/src/...` throughout. Clone the repo there and symlink the session launcher onto your `PATH` so later lessons (and your phone) can just type `remote-session` instead of the full path:
+
+```bash
+mkdir -p ~/code && cd ~/code
+git clone https://github.com/ugudlado/hopper.git   # or the upstream URL
+
+mkdir -p ~/.local/bin
+ln -sf ~/code/hopper/src/remote-session.sh ~/.local/bin/remote-session
+
+# Confirm it's on PATH:
+command -v remote-session
+```
+
+If `command -v remote-session` prints nothing, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile (`~/.zshrc` on macOS) and open a new terminal.
 
 **Ready?** [**Start with lesson 01 — tmux →**](01-tmux.md)
 

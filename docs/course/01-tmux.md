@@ -2,7 +2,7 @@
 
 [← Back to README](README.md) · **Next: [Lesson 02 — Tailscale →](02-tailscale.md)**
 
-## Why tmux?
+## Why
 
 Closing your laptop's terminal or your phone's Termius should not kill the agent. The conversation needs to outlive whichever screen you used to start it. [Lesson 06](06-capstone.md)'s capstone is your phone reattaching to a session your laptop began.
 
@@ -23,10 +23,10 @@ watch -n 1 date           # run something long-lived inside tmux
 
 2. Check active tmux sessions and attach to existing one
 
-   ```
-   tmux ls                   # list sessions
-   tmux attach -t work       # reattach
-   ```
+```bash
+tmux ls                   # list sessions
+tmux attach -t work       # reattach
+```
 
 3. Terminate existing tmux session
 
@@ -48,10 +48,10 @@ Run that end-to-end. The "aha" is detaching with `Ctrl-b d`, watching your termi
 
 - [**tmuxinator**](https://github.com/tmuxinator/tmuxinator): YAML-configured session layouts. Worth it once you're rebuilding the same window and pane setup by hand.
 
-## Checkpoint for this lesson
+## Checkpoint
 
 - [ ] Start a session, detach with `Ctrl-b d`, reattach with `tmux attach -t <name>`.
-- [ ] Used `./src/remote-session.sh start`, `attach`, `list`, `kill` at least once each.
+- [ ] Used `remote-session start`, `attach`, `list`, `kill` at least once each (the shortcut from the [Toolbelt](README.md#clone-the-repo-and-add-a-shortcut), or `./src/remote-session.sh ...` if you skipped the symlink).
 - [ ] **Takeaway:** _"the agent runs inside tmux so the session survives the terminal — that's what lets my phone reattach to a session my laptop started."_
 
 ## Next step

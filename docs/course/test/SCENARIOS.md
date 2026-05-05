@@ -21,7 +21,7 @@ Start a tmux session and launch Pi:
 
 ```bash
 cd ~/code/hopper
-./src/remote-session.sh start work ~/code/hopper
+remote-session start work ~/code/hopper
 pi --provider vllm-vast --model cyankiwi/Qwen3.6-27B-AWQ-INT4
 ```
 
@@ -107,7 +107,7 @@ This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 
    While Pi is working, detach the tmux session: `Ctrl-b d`.
 
-2. **Phone.** Open Termius. Connect to your laptop's Tailscale hostname. At the shell, run `cd ~/code/hopper && ./src/remote-session.sh attach work`. You should see Pi mid-conversation, possibly already done with the `clear` implementation. Type the next prompt with your thumbs:
+2. **Phone.** Open Termius. Connect to your laptop's Tailscale hostname. At the shell, run `remote-session attach work` (or `cd ~/code/hopper && ./src/remote-session.sh attach work` if the symlink isn't on the phone shell's `PATH`). You should see Pi mid-conversation, possibly already done with the `clear` implementation. Type the next prompt with your thumbs:
 
    ```
    Now write a unittest for clear in test_todo.py and run the suite.
@@ -115,7 +115,7 @@ This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 
    When Pi finishes, detach again from Termius (the keyboard bar has a Ctrl key — `Ctrl-b`, then `d`).
 
-3. **Laptop.** Reattach: `./src/remote-session.sh attach work`. The conversation history shows the prompt you typed on your phone and the test Pi wrote. Run `./docs/course/test/run-tests.sh` from a separate pane (or detach Pi briefly). All 8 tests should pass.
+3. **Laptop.** Reattach: `remote-session attach work`. The conversation history shows the prompt you typed on your phone and the test Pi wrote. Run `./docs/course/test/run-tests.sh` from a separate pane (or detach Pi briefly). All 8 tests should pass.
 
 **Pass:**
 

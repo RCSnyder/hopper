@@ -6,6 +6,8 @@
 
 This course only makes sense if the GPU can come and go cheaply. On Vast.ai, an A100 80GB is often under $1/hour, and an H100 SXM5 is usually around $2-3/hour. Five hours on either is still a personal-project number, not a cloud-budget number. Managed clouds like Lambda, AWS, GCP, and Azure are cleaner in some ways, but the GPU-hour price and minimums are a poor fit for this daily on/off workflow.
 
+The course assumes a daily envelope of roughly **5 hours of GPU time** — enough for a real coding session, small enough that a forgotten pod won't blow past $10. [Lesson 04](04-gpu-sh.md) enforces that with a budget cap (`DAILY_HOURS=5`, `DAILY_BUDGET=5`) and an automatic kill switch.
+
 Vast is a marketplace: datacenters and individuals list spare GPUs. That is why it is cheap, and also why `verified=true` matters. The cheap unverified host is not a bargain if the pod never comes up cleanly.
 
 ## What you should know about this
@@ -132,7 +134,7 @@ You should see your key listed. From now on, `vastai create instance --ssh` will
 - [ ] `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search` prints at least one 80GB A100 SXM4 offer.
 - [ ] `vastai show ssh-keys` includes your laptop's public key.
 - [ ] `VAST_OFFER_ID` in `src/profiles/qwen3.6-27b-4b-vast.env` is set to a fresh offer `id`.
-- [ ] **Takeaway:** by-the-second billing on a marketplace is the design choice that makes the ~5-hour/day shape economically possible; a managed cloud with hourly-or-larger minimums wouldn't.
+- [ ] **Takeaway:** by-the-second billing on a marketplace is the design choice that makes the ~5-hour/day shape economically possible (enforced by lesson 04's budget cap)
 
 ## Next step
 
