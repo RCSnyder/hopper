@@ -1,4 +1,6 @@
-# Lesson 01 — tmux
+# Lesson 01 - tmux
+
+[← Back to README](README.md) · **Next: [Lesson 02 — Tailscale →](02-tailscale.md)**
 
 ## Why tmux?
 
@@ -34,16 +36,6 @@ tmux kill-session -t work       # terminate session
 
 Run that end-to-end. The "aha" is detaching with `Ctrl-b d`, watching your terminal return to a normal prompt, then reattaching to the still-running `watch`.
 
-The repo ships `src/remote-session.sh`, a thin wrapper with four verbs:
-
-```bash
-cd ~/code/hopper
-./src/remote-session.sh start hopper ~/code/hopper
-./src/remote-session.sh list
-./src/remote-session.sh attach hopper
-./src/remote-session.sh kill hopper
-```
-
 [Lesson 05](05-pi.md) starts the Pi agent inside one of these sessions. That's the choice that makes [Lesson 06](06-capstone.md) work.
 
 ## References
@@ -65,3 +57,7 @@ cd ~/code/hopper
 ## Next step
 
 **[Lesson 02 — Tailscale](02-tailscale.md).** Put your laptop, phone, and GPU pod on the same private network so they can find each other by name.
+
+---
+
+[← Back to README](README.md) · **Next: [Lesson 02 — Tailscale →](02-tailscale.md)**

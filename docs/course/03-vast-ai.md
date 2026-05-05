@@ -1,4 +1,6 @@
-# Lesson 03 — Vast.ai
+# Lesson 03 - Vast.ai
+
+[← Previous: Lesson 02 — Tailscale](02-tailscale.md) · **Next: [Lesson 04 — `gpu.sh` →](04-gpu-sh.md)**
 
 ## Why
 
@@ -135,3 +137,7 @@ You should see your key listed. From now on, `vastai create instance --ssh` will
 ## Next step
 
 **[Lesson 04 — `gpu.sh`](04-gpu-sh.md).** One command turns the offer into a running pod with vLLM and Tailscale on it.
+
+---
+
+[← Previous: Lesson 02 — Tailscale](02-tailscale.md) · **Next: [Lesson 04 — `gpu.sh` →](04-gpu-sh.md)**

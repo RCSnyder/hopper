@@ -2,7 +2,9 @@
 
 I have been using Claude on my laptop via CLI or the mobile app’s remote control for over a year. Whether for cost savings or curiosity, I wondered: **How can we set up the same on a self-hosted stack, usable from both my Mac and my phone?**
 
-More on context in this blog post: <https://www.maheshblog.in/blog/dev/2026-04-28-personal-coding-assistant-setup/>
+More on breaking down above question into smaller problems in this blog post: <https://www.maheshblog.in/blog/dev/2026-04-28-personal-coding-assistant-setup/>
+
+And thus created this hands-on course for anyone who wants to try the same for themselves.
 
 ## What you'll learn at the end of this course
 
@@ -85,6 +87,8 @@ tmux -V && jq --version && git --version && tailscale version && vastai --versio
 
 If any of those fail, fix it before starting the course.
 
+**Ready?** [**Start with lesson 01 — tmux →**](01-tmux.md)
+
 ## Lessons
 
 1. **[tmux](01-tmux.md)**: Sessions that outlive the terminal you started them in. _This is what makes the device handoff possible._
@@ -96,14 +100,14 @@ If any of those fail, fix it before starting the course.
 
 ## Time and cost expectations
 
-| Lesson | Time | GPU cost | Device needed |
-| ------ | ---- | -------- | ------------- |
-| 01 — tmux | 15–20 min | $0 | Laptop |
-| 02 — Tailscale | 20–30 min | $0 | Laptop + phone |
-| 03 — Vast.ai | 20–30 min | $0 until you rent | Laptop |
-| 04 — `gpu.sh` | 30–45 min | Usually <$2 if terminated promptly | Laptop + GPU pod |
-| 05 — Pi | 30–45 min | GPU running while you test | Laptop + phone |
-| 06 — Capstone | 20–30 min | GPU running during handoff | Laptop + phone |
+| Lesson         | Time      | GPU cost                           | Device needed    |
+| -------------- | --------- | ---------------------------------- | ---------------- |
+| 01 — tmux      | 15–20 min | $0                                 | Laptop           |
+| 02 — Tailscale | 20–30 min | $0                                 | Laptop + phone   |
+| 03 — Vast.ai   | 20–30 min | $0 until you rent                  | Laptop           |
+| 04 — `gpu.sh`  | 30–45 min | Usually <$2 if terminated promptly | Laptop + GPU pod |
+| 05 — Pi        | 30–45 min | GPU running while you test         | Laptop + phone   |
+| 06 — Capstone  | 20–30 min | GPU running during handoff         | Laptop + phone   |
 
 The main cost risk is not the course itself; it is forgetting to terminate the pod. Keep the supervisor running whenever the GPU is up.
 

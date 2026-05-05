@@ -1,4 +1,6 @@
-# Lesson 06 — Capstone: laptop ↔ phone ↔ laptop
+# Lesson 06 - Capstone: laptop ↔ phone ↔ laptop
+
+[← Previous: Lesson 05 — Pi](05-pi.md)
 
 ## Why
 
@@ -154,3 +156,7 @@ You now have the basic personal coding-agent loop working. Natural next experime
 The starting question was whether Claude-style remote control can be built on infrastructure you control. The answer is yes, if each layer keeps a clear job and talks to the next one through a simple contract.
 
 That is the course. Thank you for your time.
+
+---
+
+[← Previous: Lesson 05 — Pi](05-pi.md)

@@ -1,4 +1,6 @@
-# Lesson 02 — Tailscale
+# Lesson 02 - Tailscale
+
+[← Previous: Lesson 01 — tmux](01-tmux.md) · **Next: [Lesson 03 — Vast.ai →](03-vast-ai.md)**
 
 ## Why
 
@@ -89,3 +91,7 @@ TAILSCALE_AUTHKEY=tskey-auth-xxxxxxxxxxxxx
 ## Next step
 
 **[Lesson 03 — Vast.ai](03-vast-ai.md).** Sign up, add credit, and prove the CLI can see GPU offers.
+
+---
+
+[← Previous: Lesson 01 — tmux](01-tmux.md) · **Next: [Lesson 03 — Vast.ai →](03-vast-ai.md)**

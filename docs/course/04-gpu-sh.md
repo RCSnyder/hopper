@@ -1,4 +1,6 @@
-# Lesson 04 — `gpu.sh`: provision, serve, supervise
+# Lesson 04 - `gpu.sh`: provision, serve, supervise
+
+[← Previous: Lesson 03 — Vast.ai](03-vast-ai.md) · **Next: [Lesson 05 — Pi →](05-pi.md)**
 
 This is where the rented GPU turns into an LLM API you can actually call. `gpu.sh` is the wrapper around the messy parts: rent the pod, run the setup script, bring it onto Tailscale, start vLLM, and keep an eye on the bill.
 
@@ -144,3 +146,7 @@ Two facts about the supervisor's narrowness:
 ## Next step
 
 **[Lesson 05 — Pi](05-pi.md).** The CLI coding agent that lives inside tmux and points at your vLLM pod through the contract you just confirmed.
+
+---
+
+[← Previous: Lesson 03 — Vast.ai](03-vast-ai.md) · **Next: [Lesson 05 — Pi →](05-pi.md)**
