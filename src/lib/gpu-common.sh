@@ -154,8 +154,7 @@ resolve_pod_id() {
     POD_ID="$(tr -d '[:space:]' < "$LAST_POD_FILE")"
   fi
   if [ -z "${POD_ID:-}" ]; then
-    echo "POD_ID is not set and no cached pod ID found at $LAST_POD_FILE."
-    echo "Set POD_ID or run: $0 create"
+    echo "no pod yet — run: $0 create"
     exit 1
   fi
 }
