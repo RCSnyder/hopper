@@ -163,7 +163,7 @@ vast_run_setup() {
 set -a
 VOLUME_MOUNT_PATH=/workspace
 set +a
-exec ${remote_env}bash $setup_dest
+exec env ${remote_env}bash $setup_dest
 EOF
 )"
 
@@ -175,15 +175,11 @@ EOF
   ssh $SSH_OPTS -p "$ssh_port" "root@$ssh_host" \
     "nohup bash $wrapper > $run_log 2>&1 &"
 
-  echo "Setup launched. Tailing $run_log for 15 seconds to confirm startup..."
+  echo "Setup launched in background on the pod. Tailing $run_log for 15 seconds..."
   sleep 2
   ssh $SSH_OPTS -p "$ssh_port" "root@$ssh_host" \
     "timeout 13 tail -f $run_log 2>/dev/null || tail -n 20 $run_log 2>/dev/null" || true
   echo ""
-  echo "Setup is running in background. Poll readiness with:"
-  echo "  ssh -p $ssh_port root@$ssh_host 'curl -fsS http://localhost:$REMOTE_PORT/v1/models'"
-  echo "Or tail the log:"
-  echo "  gpu.sh vast logs"
 }
 
 # ---------------------------------------------------------------------------
@@ -193,7 +189,7 @@ _vast_create_cleanup() {
   local instance_id="$1"
   if [ -n "$instance_id" ]; then
     echo "ERROR during create — destroying instance $instance_id to avoid runaway billing..." >&2
-    yes | vastai destroy instance "$instance_id" >/dev/null 2>&1 || true
+    printf 'y\n' | vastai destroy instance "$instance_id" >/dev/null 2>&1 || true
   fi
 }
 
@@ -319,19 +315,27 @@ except Exception: pass" 2>/dev/null || true)"
   trap - EXIT INT TERM
 
   echo ""
-  if direct_access_enabled; then
-    echo "Vast pod ready. vLLM starting on http://$(effective_tailnet_hostname):$REMOTE_PORT"
-    echo "   Tailscale direct access will be available once setup completes (~8-12 min)."
-  else
-    echo "Vast pod ready. Once vLLM is up, open a tunnel with:"
-    echo "  gpu.sh vast tunnel   (not yet implemented — use ssh -L manually)"
-  fi
+  echo "============================================================"
+  echo "  Pod is rented, but vLLM is NOT ready yet."
+  echo "  Setup is still running (image pull + vLLM install + model"
+  echo "  download takes ~10-20 minutes on a fresh pod)."
   echo ""
-  echo "Common commands:"
-  echo "  gpu.sh vast logs        # tail vLLM log"
-  echo "  gpu.sh vast ssh         # shell on pod"
+  echo "  NEXT STEP — wait for it:"
+  echo "    PROFILE=$PROFILE ./src/gpu.sh vast logs"
+  echo ""
+  echo "  Watch for the line: 'vLLM server started.'"
+  echo "  Once you see it, the endpoint is live at:"
+  if direct_access_enabled; then
+    echo "    http://$(effective_tailnet_hostname):$REMOTE_PORT/v1/models"
+  else
+    echo "    http://localhost:$LOCAL_PORT/v1/models  (after gpu.sh vast tunnel)"
+  fi
+  echo "============================================================"
+  echo ""
+  echo "Other commands while you wait:"
   echo "  gpu.sh vast status      # pod state + vLLM health"
-  echo "  gpu.sh vast terminate   # delete pod"
+  echo "  gpu.sh vast ssh         # shell on pod"
+  echo "  gpu.sh vast terminate   # delete pod (stops billing)"
 
   autosupervise_start vast
 }
@@ -339,11 +343,45 @@ except Exception: pass" 2>/dev/null || true)"
 vast_terminate() {
   autosupervise_stop
   resolve_pod_id
+  detect_vast_cli
   local instance_id="$POD_ID"
+
+  # Best-effort: log the pod out of Tailscale before killing it, so the
+  # hostname is freed immediately instead of lingering as "offline" until the
+  # ephemeral grace expires. Without this, the next pod with the same name
+  # gets auto-suffixed (-2, -3, ...) and the profile's hostname stops matching.
+  local info ssh_host ssh_port
+  info="$(vastai show instances --raw 2>/dev/null || true)"
+  ssh_host="$(printf '%s' "$info" | python3 -c "
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    for inst in data:
+        if str(inst.get('id','')) == '$instance_id':
+            print(inst.get('ssh_host') or '')
+            break
+except Exception: pass
+" 2>/dev/null || true)"
+  ssh_port="$(printf '%s' "$info" | python3 -c "
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    for inst in data:
+        if str(inst.get('id','')) == '$instance_id':
+            print(inst.get('ssh_port') or '')
+            break
+except Exception: pass
+" 2>/dev/null || true)"
+  if [ -n "$ssh_host" ] && [ -n "$ssh_port" ]; then
+    echo "Logging out of Tailscale on pod (frees hostname)..."
+    ssh $SSH_OPTS -o ConnectTimeout=5 -p "$ssh_port" "root@$ssh_host" \
+      "tailscale logout 2>&1; tailscale down 2>&1" >/dev/null 2>&1 || true
+  fi
+
   echo "Terminating Vast instance $instance_id..."
 
   local out rc
-  out="$(yes | vastai destroy instance "$instance_id" 2>&1)" && rc=0 || rc=$?
+  out="$(printf 'y\n' | vastai destroy instance "$instance_id" 2>&1)" && rc=0 || rc=$?
 
   if [ $rc -ne 0 ]; then
     # 404 / not found = already gone; treat as success.
@@ -462,9 +500,21 @@ for inst in data:
   wait_for_ssh
 
   local log_file="/workspace/vllm-$(effective_tailnet_hostname).log"
-  echo "Tailing $log_file (Ctrl+C to stop)..."
-  ssh $SSH_OPTS -p "$ssh_port" "root@$ssh_host" \
-    "test -f $log_file && tail -f $log_file || tail -f /workspace/vllm.log"
+  local setup_log="/workspace/run-setup.log"
+  ssh $SSH_OPTS -p "$ssh_port" "root@$ssh_host" "
+    if [ -f $log_file ]; then
+      echo 'Tailing vLLM runtime log: $log_file (Ctrl+C to stop)...'
+      tail -f $log_file
+    elif [ -f $setup_log ]; then
+      echo 'vLLM not started yet — showing bootstrap log: $setup_log'
+      echo '(Once vLLM starts, rerun this command to see runtime logs.)'
+      echo ''
+      tail -f $setup_log
+    else
+      echo 'Pod is up but no logs exist yet. Wait ~30s and retry.'
+      exit 1
+    fi
+  "
 }
 
 vast_ssh() {
@@ -524,10 +574,14 @@ vast_search() {
   local gpu_name="${VAST_GPU_NAME:-A100_SXM4}"
   local min_vram="${VAST_MIN_VRAM_MB:-80000}"
   local verified="${VAST_VERIFIED_ONLY:-1}"
-  local cli_filter="num_gpus=1 rentable=true"
+  local min_cuda="${VAST_MIN_CUDA:-12.8}"
+  # Push gpu_name to the API so the price-sorted result set isn't dominated by
+  # cheaper consumer GPUs. gpu_ram>=N stays out of the server filter (silently
+  # broken on Vast); we apply it locally after.
+  local cli_filter="num_gpus=1 rentable=true gpu_name=$gpu_name"
   [ "$verified" = "1" ] && cli_filter="$cli_filter verified=true"
 
-  echo "Searching Vast for: gpu_name~='$gpu_name' min_vram=${min_vram}MB verified=$verified"
+  echo "Searching Vast for: gpu_name=$gpu_name min_vram=${min_vram}MB cuda>=${min_cuda} verified=$verified"
   local tmp
   tmp="$(mktemp)"
   vastai search offers "$cli_filter" --order "dph_total" --raw > "$tmp" 2>&1 || {
@@ -537,9 +591,9 @@ vast_search() {
     exit 1
   }
 
-  python3 - "$tmp" "$gpu_name" "$min_vram" <<'PY'
+  python3 - "$tmp" "$gpu_name" "$min_vram" "$min_cuda" <<'PY'
 import json, sys
-path, want_gpu, min_vram = sys.argv[1], sys.argv[2], int(sys.argv[3])
+path, want_gpu, min_vram, min_cuda = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
 data = json.load(open(path))
 # Vast normalizes gpu_name as "A100 SXM4" (space, no underscore). Match either form.
 def matches_gpu(name, want):
@@ -551,6 +605,7 @@ results = [
     o for o in data
     if (o.get('gpu_ram') or 0) >= min_vram
     and matches_gpu(o.get('gpu_name', ''), want_gpu)
+    and float(o.get('cuda_max_good') or 0) >= min_cuda
 ]
 results.sort(key=lambda o: o.get('dph_total', 999))
 print(f"\nFound {len(results)} matching offers (sorted by $/hr):\n")
