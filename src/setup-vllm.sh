@@ -96,7 +96,20 @@ install_vllm_if_missing() {
     return
   fi
   echo "Installing vLLM (this takes a few minutes)..."
-  pip install --upgrade --timeout 120 --retries 5 'vllm>=0.15.0' 2>&1 | tail -5
+  # Two coupled constraints:
+  # 1. Need vLLM >= 0.18 for Qwen3_5ForConditionalGeneration architecture support.
+  # 2. Need torch wheel = cu128 (not cu130) because Vast verified A100 SXM4 80GB
+  #    hosts cap at cuda_max_good=12.8 (driver 570.x). torch's default index ships
+  #    cu130 wheels for 2.9+, which fail with "driver too old (12080)".
+  #
+  # Use uv's --torch-backend flag (vLLM team's recommended approach). uv resolves
+  # vLLM's torch dep against the cu128 index instead of the default cu130 one.
+  local vllm_version="${VLLM_VERSION:-0.19.0}"
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "Installing uv..."
+    pip install --timeout 60 --retries 5 uv 2>&1 | tail -3
+  fi
+  uv pip install --system --break-system-packages --torch-backend=cu128 "vllm==${vllm_version}" 2>&1 | tail -5
 }
 
 stop_existing_vllm() {
