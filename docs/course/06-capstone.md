@@ -1,6 +1,7 @@
 # Lesson 06 - Capstone: laptop ↔ phone ↔ laptop
 
-[← Previous: Lesson 05 — Pi](05-pi.md)
+| [← Previous: Lesson 05 — Pi](05-pi.md) |  |
+| :--- | ---: |
 
 ## Why
 
@@ -159,4 +160,5 @@ That's all for this course and thank you for your time.
 
 ---
 
-[← Previous: Lesson 05 — Pi](05-pi.md)
+| [← Previous: Lesson 05 — Pi](05-pi.md) |  |
+| :--- | ---: |

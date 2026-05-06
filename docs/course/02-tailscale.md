@@ -1,6 +1,7 @@
 # Lesson 02 - Tailscale
 
-[← Previous: Lesson 01 — tmux](01-tmux.md) · **Next: [Lesson 03 — Vast.ai →](03-vast-ai.md)**
+| [← Previous: Lesson 01 — tmux](01-tmux.md) |  | **[Lesson 03 — Vast.ai →](03-vast-ai.md)** |
+| :--- | :---: | ---: |
 
 ## Why
 
@@ -94,4 +95,5 @@ TAILSCALE_AUTHKEY=tskey-auth-xxxxxxxxxxxxx
 
 ---
 
-[← Previous: Lesson 01 — tmux](01-tmux.md) · **Next: [Lesson 03 — Vast.ai →](03-vast-ai.md)**
+| [← Previous: Lesson 01 — tmux](01-tmux.md) |  | **[Lesson 03 — Vast.ai →](03-vast-ai.md)** |
+| :--- | :---: | ---: |

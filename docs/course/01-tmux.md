@@ -1,6 +1,7 @@
 # Lesson 01 - tmux
 
-[← Back to README](README.md) · **Next: [Lesson 02 — Tailscale →](02-tailscale.md)**
+| [← Back to README](README.md) |     | **[Lesson 02 — Tailscale →](02-tailscale.md)** |
+| :---------------------------- | :-: | ---------------------------------------------: |
 
 ## Why
 
@@ -15,8 +16,7 @@ Install came from the front page (`brew install tmux`). This is the flow to prac
 1. Start a new tmux session
 
 ```bash
-tmux new -s work          # start a named session
-watch -n 1 date           # run something long-lived inside tmux
+tmux new -s work          # start a named session — you're now inside it
 
 # Press Ctrl-b, then d, to detach
 ```
@@ -34,7 +34,7 @@ tmux attach -t work       # reattach
 tmux kill-session -t work       # terminate session
 ```
 
-Run that end-to-end. The "aha" is detaching with `Ctrl-b d`, watching your terminal return to a normal prompt, then reattaching to the still-running `watch`.
+Run that end-to-end. The "aha" is detaching with `Ctrl-b d`, watching your terminal return to a normal prompt, then reattaching to the same shell — same working directory, same history, like you never left.
 
 [Lesson 05](05-pi.md) starts the Pi agent inside one of these sessions. That's the choice that makes [Lesson 06](06-capstone.md) work.
 
@@ -53,6 +53,7 @@ Run that end-to-end. The "aha" is detaching with `Ctrl-b d`, watching your termi
 - [ ] Start a session, detach with `Ctrl-b d`, reattach with `tmux attach -t <name>`.
 - [ ] Used `remote-session start`, `attach`, `list`, `kill` at least once each (the shortcut from the [Toolbelt](README.md#clone-the-repo-and-add-a-shortcut), or `./src/remote-session.sh ...` if you skipped the symlink).
 - [ ] **Takeaway:** _"the agent runs inside tmux so the session survives the terminal — that's what lets my phone reattach to a session my laptop started."_
+- [ ] **Takeaway:** _"the agent runs inside tmux so the session survives the terminal and that's what lets my phone reattach to a session my laptop started."_
 
 ## Next step
 
@@ -60,4 +61,5 @@ Run that end-to-end. The "aha" is detaching with `Ctrl-b d`, watching your termi
 
 ---
 
-[← Back to README](README.md) · **Next: [Lesson 02 — Tailscale →](02-tailscale.md)**
+| [← Back to README](README.md) |     | **[Lesson 02 — Tailscale →](02-tailscale.md)** |
+| :---------------------------- | :-: | ---------------------------------------------: |

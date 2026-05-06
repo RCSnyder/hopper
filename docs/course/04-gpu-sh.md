@@ -1,6 +1,7 @@
 # Lesson 04 - `gpu.sh`: provision, serve, supervise
 
-[← Previous: Lesson 03 — Vast.ai](03-vast-ai.md) · **Next: [Lesson 05 — Pi →](05-pi.md)**
+| [← Previous: Lesson 03 — Vast.ai](03-vast-ai.md) |     | **[Lesson 05 — Pi →](05-pi.md)** |
+| :----------------------------------------------- | :-: | -------------------------------: |
 
 This is where the rented GPU turns into an LLM API you can actually call. `gpu.sh` is the wrapper around the messy parts: rent the pod, run the setup script, bring it onto Tailscale, start vLLM, and keep an eye on the bill.
 
@@ -62,50 +63,42 @@ Caps live in `src/.env`, not profiles, because budget is shared across profiles 
 PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast create
 ```
 
-Watch for these milestones:
+`create` returns in ~30 seconds — but the pod isn't ready yet, just rented and bootstrapping. Watch for these milestones in the create output:
 
 - `Creating on-demand instance: offer=...` — Vast accepted the rental
 - `SSH ready.` — the pod is reachable
 - `Tailscale up. Hostname: vllm-qwen27b-vast` — the pod is on your tailnet
-- `vLLM server started.` — model loaded and serving
+- `Setup launched in background...` — vLLM install + model download starts (this runs without blocking your terminal)
 
-If provisioning stalls or fails, check the failure point before retrying:
-
-- **Image pull delay.** Fresh Vast hosts can spend 10–15 minutes pulling the CUDA/PyTorch image before SSH is ready. The create command prints status while it waits; do not cancel just because the first few minutes are quiet.
-- **SSH not ready.** If the instance exists but SSH never becomes reachable, run `vastai show instances --raw | jq '.[0] | {id, actual_status, status_msg, ssh_host, ssh_port}'` and check whether Vast is still loading or has reported a host-side error.
-- **Missing SSH key.** If you see permission errors, confirm `vastai show ssh-keys` includes your laptop's public key from [lesson 03](03-vast-ai.md), then terminate the failed pod and create a fresh one.
-- **Bad or stale offer ID.** If Vast rejects the offer or creates the wrong shape of machine, rerun `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search` and update `VAST_OFFER_ID`.
-- **Tailscale auth failure.** If SSH works but the pod never appears in `tailscale status`, check that `TAILSCALE_AUTHKEY` in `src/.env` is non-empty, unexpired, reusable, ephemeral, and pre-approved.
-- **vLLM still loading.** If Tailscale is up but `/v1/models` hangs, run `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast logs`. Model download and load can take several more minutes on a fresh pod.
-
-3. **The supervisor is already running**
-
-`gpu.sh vast create` ends by spawning the supervisor in a detached tmux session called `guard` so it survives the terminal that ran `create`. You don't need a second terminal. To watch the heartbeat:
+3. **Wait for vLLM** (this is the slow part — ~10–20 minutes)
 
 ```bash
-tmux attach -t guard      # see the loop polling every 30s; Ctrl-b d to leave it running
+PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast logs
 ```
 
-`gpu.sh vast terminate` stops the `guard` session as part of teardown — no zombie supervisor against a dead pod.
+Watch for **`vLLM server started.`** — that's the line that means the endpoint is live. Press `Ctrl-C` to stop tailing once you see it.
 
-> ⚠️ **The supervisor still depends on the host being awake.** If your laptop sleeps, the tmux session pauses and the GPU keeps billing. Keep the laptop lid open while a pod is up.
->
-> If you don't want the auto-launched tmux session — running headless, scripting against the harness, want a different session name — set `AUTO_SUPERVISE=0` on the `create` line. The pod still comes up; you're just on the hook for terminating it manually before the daily cap.
+If `logs` says "vLLM not started yet — showing bootstrap log," that's normal — vLLM is still installing. The bootstrap log is what's running until vLLM launches; rerun `logs` once you see `Installation complete!` near the bottom.
 
-1. **Confirm the endpoint answers**
+> 💡 **The supervisor is already running.** `create` ends by spawning the budget guard in a detached tmux session called `guard`. `tmux attach -t guard` to watch it; `terminate` stops it on teardown. No second terminal needed.
+
+4. **Confirm the endpoint answers from your laptop**
+
+After `vLLM server started.`, verify Tailscale routing works:
 
 ```bash
 curl -s http://vllm-qwen27b-vast:8000/v1/models | jq
 ```
 
-You should see the same model that you set from your profile.
+You should see the same model that you set from your profile. This proves three things at once: the pod is on your tailnet, vLLM is serving, and the OpenAI HTTP contract is live.
 
-If the request hangs, check these:
+If the request hangs, check `tailscale status` — does the pod's hostname appear?
 
-- `tailscale status` (does the pod's hostname appear?)
-- `./src/gpu.sh vast logs` (vLLM might still be loading weights).
+At this point, the pod is serving and the supervisor is watching the bill.
 
-At this point, the pod is serving and the supervisor is watching the bill. The rest of this lesson is about what happened under the hood.
+> ⚠️ **Keep the laptop awake while the pod is up.** The supervisor lives in a tmux session on your Mac. If the lid closes, the loop pauses but the GPU keeps billing.
+
+The rest of this lesson is about what happened under the hood.
 
 ## How it works
 
@@ -159,4 +152,5 @@ Two facts about the supervisor's narrowness:
 
 ---
 
-[← Previous: Lesson 03 — Vast.ai](03-vast-ai.md) · **Next: [Lesson 05 — Pi →](05-pi.md)**
+| [← Previous: Lesson 03 — Vast.ai](03-vast-ai.md) |     | **[Lesson 05 — Pi →](05-pi.md)** |
+| :----------------------------------------------- | :-: | -------------------------------: |

@@ -119,12 +119,14 @@ If `command -v remote-session` prints nothing, add `export PATH="$HOME/.local/bi
 
 ## Time and cost expectations
 
+**Plan on roughly $1/hr** for a verified A100 SXM4 80GB on Vast with a recent driver (CUDA 12.6+). It can be a bit less or more depending on the day and what's available. With `DAILY_HOURS=5`, that's about $5/day, or ~$100/month if you run the daily envelope every weekday.
+
 | Lesson         | Time      | GPU cost                           | Device needed    |
 | -------------- | --------- | ---------------------------------- | ---------------- |
 | 01 — tmux      | 15–20 min | $0                                 | Laptop           |
 | 02 — Tailscale | 20–30 min | $0                                 | Laptop + phone   |
 | 03 — Vast.ai   | 20–30 min | $0 until you rent                  | Laptop           |
-| 04 — `gpu.sh`  | 30–45 min | Usually <$2 if terminated promptly | Laptop + GPU pod |
+| 04 — `gpu.sh`  | 30–45 min | ~$1 for a create + idle window     | Laptop + GPU pod |
 | 05 — Pi        | 30–45 min | GPU running while you test         | Laptop + phone   |
 | 06 — Capstone  | 20–30 min | GPU running during handoff         | Laptop + phone   |
 
@@ -144,3 +146,8 @@ The main cost risk is not the course itself; it is forgetting to terminate the p
 - Claude Code: [https://www.anthropic.com/claude-code](https://www.anthropic.com/claude-code)
 - Pi Coding Agent: [https://pi.dev](https://pi.dev)
 - Cline (VS Code extension): [https://cline.bot/](https://cline.bot/)
+
+---
+
+|  |  | **[Lesson 01 — tmux →](01-tmux.md)** |
+| :--- | :---: | ---: |

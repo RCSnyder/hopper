@@ -1,10 +1,11 @@
 # Lesson 03 - Vast.ai
 
-[← Previous: Lesson 02 — Tailscale](02-tailscale.md) · **Next: [Lesson 04 — `gpu.sh` →](04-gpu-sh.md)**
+| [← Previous: Lesson 02 — Tailscale](02-tailscale.md) |     | **[Lesson 04 — `gpu.sh` →](04-gpu-sh.md)** |
+| :--------------------------------------------------- | :-: | -----------------------------------------: |
 
 ## Why
 
-This course only makes sense if the GPU can come and go cheaply. On Vast.ai, an A100 80GB is often under $1/hour, and an H100 SXM5 is usually around $2-3/hour. Five hours on either is still a personal-project number, not a cloud-budget number. Managed clouds like Lambda, AWS, GCP, and Azure are cleaner in some ways, but the GPU-hour price and minimums are a poor fit for this daily on/off workflow.
+This course only makes sense if the GPU can come and go cheaply. On Vast.ai, a verified A100 SXM4 80GB on a recent driver (CUDA 12.6+) is around $1/hr — sometimes a bit less, sometimes more depending on the day and what's available. H100 SXM5 is typically $2–3/hr. Five hours on either is still a personal-project number, not a cloud-budget number. Managed clouds like Lambda, AWS, GCP, and Azure are cleaner in some ways, but the GPU-hour price and minimums are a poor fit for this daily on/off workflow.
 
 The course assumes a daily envelope of roughly **5 hours of GPU time** — enough for a real coding session, small enough that a forgotten pod won't blow past $10. [Lesson 04](04-gpu-sh.md) enforces that with a budget cap (`DAILY_HOURS=5`, `DAILY_BUDGET=5`) and an automatic kill switch.
 
@@ -52,14 +53,12 @@ If you'd rather not retype that, [`direnv`](https://direnv.net/) auto-loads `src
 ```bash
 # Harness path (reads src/.env directly):
 PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast status
-# → expected: "no instance running" (no pod yet) — but no auth error.
+# → expected: "no pod yet — run: ./src/gpu.sh create" — no auth error.
 
 # Direct CLI path (reads VAST_API_KEY from your shell env):
-vastai show user
-# → expected: your account email and credit balance.
+vastai show instances-v1
+# → expected: an empty instance table (no pods yet) — proves your API key is valid.
 ```
-
-If `vastai show user` complains about authentication, you opened a new shell — rerun the `set -a; source src/.env; set +a` line.
 
 ### Sizing the GPU for your model
 
@@ -73,15 +72,9 @@ That's why the harness keeps an 80GB VRAM floor. A 40GB A100 fits the weights bu
 
 ### Search the marketplace
 
-The course rents a single verified A100 SXM4 80GB at the lowest hourly price. Use the harness search, not a hand-written `vastai search offers ... gpu_ram>=80000` query:
+The course rents a single verified A100 SXM4 80GB at the lowest hourly price. Three ways to do it, easiest first.
 
-```bash
-PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search
-```
-
-`gpu.sh vast search` still calls Vast under the hood, but avoids the unreliable `gpu_ram>=N` CLI filter by doing the VRAM and GPU-name filtering locally. You'll get a table with `OFFER_ID`, `$/hr`, `GPU`, `VRAM`, CUDA, and location. Pick a verified offer with 80GB VRAM and a price you are comfortable paying.
-
-If you have access to a coding agent or an automated helper with shell access, you can ask it to run the wrapper and patch the profile for you:
+**1. Let an agent do it (preferred).** If you already have a coding agent or shell-capable helper, paste this prompt and let it search, pick, and patch:
 
 ```
 Find me the cheapest verified Vast offer with an A100 SXM4,
@@ -90,6 +83,18 @@ Use `PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search`,
 pick the winner, and patch its OFFER_ID into VAST_OFFER_ID in
 src/profiles/qwen3.6-27b-4b-vast.env.
 ```
+
+The agent will run the wrapper, parse the table, and patch the profile in one step.
+
+**2. Run the harness yourself.** If you'd rather drive it manually:
+
+```bash
+PROFILE=qwen3.6-27b-4b-vast ./src/gpu.sh vast search
+```
+
+`gpu.sh vast search` calls Vast under the hood, pushes the GPU-name filter to the API, and applies the VRAM filter locally (Vast's `gpu_ram>=N` server-side filter silently drops valid offers). You'll get a table with `OFFER_ID`, `$/hr`, `GPU`, `VRAM`, CUDA, and location. Pick a verified offer with 80GB VRAM and a price you're comfortable paying, then paste it into the profile (next section).
+
+**3. Browse the marketplace directly.** If both above fail or you want to compare what the wrapper returned against the full marketplace, use [the Vast.ai console](https://cloud.vast.ai/create/) — sort by `$/hr`, filter to A100 SXM4 + 80GB VRAM + verified. Don't write a hand-rolled `vastai search offers ... gpu_ram>=80000` query; that filter is the one we already know is broken.
 
 If the wrapper returns no offers, do not immediately lower the VRAM floor. Check the [GPU runbook](../gpu-runbook.md) first, then rerun the search later; Vast marketplace inventory moves throughout the day.
 
@@ -142,4 +147,5 @@ You should see your key listed. From now on, `vastai create instance --ssh` will
 
 ---
 
-[← Previous: Lesson 02 — Tailscale](02-tailscale.md) · **Next: [Lesson 04 — `gpu.sh` →](04-gpu-sh.md)**
+| [← Previous: Lesson 02 — Tailscale](02-tailscale.md) |     | **[Lesson 04 — `gpu.sh` →](04-gpu-sh.md)** |
+| :--------------------------------------------------- | :-: | -----------------------------------------: |
