@@ -102,7 +102,7 @@ This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 
    ```
    Add a `clear` subcommand to todo.py that removes all completed tasks.
-   Don't write tests for it yet — just implement.
+   Write tests for it yet — just dont implement.
    ```
 
    While Pi is working, detach the tmux session: `Ctrl-b d`.
@@ -110,7 +110,7 @@ This needs your phone with Termius configured ([lesson 06](../06-capstone.md)).
 2. **Phone.** Open Termius. Connect to your laptop's Tailscale hostname. At the shell, run `remote-session attach work` (or `cd ~/code/hopper && ./src/remote-session.sh attach work` if the symlink isn't on the phone shell's `PATH`). You should see Pi mid-conversation, possibly already done with the `clear` implementation. Type the next prompt with your thumbs:
 
    ```
-   Now write a unittest for clear in test_todo.py and run the suite.
+   Run tests for clear subcommand and make changes to complete implementation of clear subcommand.
    ```
 
    When Pi finishes, detach again from Termius (the keyboard bar has a Ctrl key — `Ctrl-b`, then `d`).
