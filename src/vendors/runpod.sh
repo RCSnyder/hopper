@@ -554,8 +554,16 @@ runpod_logs() {
   get_pod_endpoint
   wait_for_ssh
   local log_file="/workspace/vllm-${CREATE_POD_NAME}.log"
-  echo "Tailing $log_file (Ctrl+C to stop)..."
-  ssh $SSH_OPTS -p "$POD_SSH_PORT" "root@$POD_IP" "test -f $log_file && tail -f $log_file || tail -f /workspace/vllm.log"
+  ssh $SSH_OPTS -p "$POD_SSH_PORT" "root@$POD_IP" "
+    if [ -f $log_file ]; then
+      echo 'Tailing vLLM runtime log: $log_file (Ctrl+C to stop)...'
+      tail -f $log_file
+    else
+      echo 'No vLLM log at $log_file yet. vLLM may still be starting.'
+      echo '(RunPod runs setup synchronously during create; if create finished cleanly, retry in 30s.)'
+      exit 1
+    fi
+  "
 }
 
 runpod_restart_vllm() {
