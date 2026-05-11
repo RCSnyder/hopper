@@ -154,6 +154,72 @@ runpod_graphql() {
     -d "$(jq -n --arg q "$query" '{query: $q}')"
 }
 
+runpod_ports_public_requested() {
+  local ports="$1" part trimmed
+  local -a runpod_port_parts
+  ports="${ports//$'\r'/}"
+  IFS=',' read -r -a runpod_port_parts <<< "$ports"
+  for part in "${runpod_port_parts[@]}"; do
+    trimmed="$(printf '%s' "$part" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    if [ -n "$trimmed" ] && [ "$trimmed" != "22/tcp" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+runpod_validate_ports() {
+  local ports="$1"
+  ports="${ports//$'\r'/}"
+  if [ -z "$ports" ]; then
+    echo "ERROR: RunPod ports resolved to an empty string." >&2
+    return 1
+  fi
+
+  if runpod_ports_public_requested "$ports"; then
+    if [ "${RUNPOD_PUBLIC_PORTS_ACK:-}" != "I_UNDERSTAND_THIS_IS_PUBLIC" ]; then
+      cat >&2 <<'EOF'
+ERROR: refusing to create RunPod pod with public ports.
+
+RunPod ports other than 22/tcp create public proxy/direct ingress. Hopper is
+private-by-default and expects vLLM access through Tailscale or an SSH tunnel.
+
+To intentionally expose a public endpoint, set both:
+  RUNPOD_PUBLIC_PORTS_ACK=I_UNDERSTAND_THIS_IS_PUBLIC
+  VLLM_API_KEY=<strong random token>
+EOF
+      return 1
+    fi
+    if [ -z "${VLLM_API_KEY:-}" ]; then
+      echo "ERROR: public RunPod ports require VLLM_API_KEY so vLLM enforces bearer auth." >&2
+      return 1
+    fi
+  fi
+}
+
+runpod_ports() {
+  local ports
+  if [ -n "${RUNPOD_PORTS:-}" ]; then
+    ports="$RUNPOD_PORTS"
+  elif [ "${RUNPOD_EXPOSE_HTTP:-0}" = "1" ]; then
+    ports="8000/http,22/tcp"
+  else
+    ports="22/tcp"
+  fi
+  ports="${ports//$'\r'/}"
+  runpod_validate_ports "$ports"
+  printf '%s' "$ports"
+}
+
+runpod_describe_ports() {
+  local ports="$1"
+  if runpod_ports_public_requested "$ports"; then
+    echo "RunPod ports: $ports (PUBLIC; vLLM API key required)."
+  else
+    echo "RunPod ports: $ports (private; vLLM via Tailscale or SSH tunnel)."
+  fi
+}
+
 create_spot_pod() {
   detect_runpod_cli
   discover_or_create_volume
@@ -174,6 +240,13 @@ create_spot_pod() {
     *) gpu_type_id="$CREATE_GPU_TYPE" ;;
   esac
 
+  local ports_field
+  if [ -n "${CREATE_RUNPOD_PORTS:-}" ]; then
+    ports_field="$CREATE_RUNPOD_PORTS"
+  else
+    ports_field="$(runpod_ports)"
+  fi
+
   local query
   query=$(cat <<EOF
 mutation {
@@ -189,7 +262,7 @@ mutation {
     name: "$CREATE_POD_NAME-spot",
     imageName: "$CREATE_RUNPOD_IMAGE",
     dockerArgs: "",
-    ports: "8000/http,22/tcp",
+    ports: "$ports_field",
     volumeMountPath: "/workspace",
     networkVolumeId: "$CREATE_RUNPOD_VOLUME_ID",
     dataCenterId: "$CREATE_DATA_CENTER_IDS",
@@ -228,16 +301,18 @@ create_ondemand_pod_graphql() {
   # Args: $1 = gpu_type_id (RunPod-friendly name)
   # Returns 0 on success and sets POD_ID; non-zero on failure.
   local gpu_type_id="$1"
-  local volume_field="" dc_field="" ports_field="8000/http,22/tcp"
+  local volume_field="" dc_field="" ports_field
+  if [ -n "${CREATE_RUNPOD_PORTS:-}" ]; then
+    ports_field="$CREATE_RUNPOD_PORTS"
+  else
+    ports_field="$(runpod_ports)"
+  fi
 
   if [ -n "$CREATE_RUNPOD_VOLUME_ID" ]; then
     volume_field="networkVolumeId: \"$CREATE_RUNPOD_VOLUME_ID\","
   fi
   if [ -n "$CREATE_DATA_CENTER_IDS" ]; then
     dc_field="dataCenterId: \"$CREATE_DATA_CENTER_IDS\","
-  fi
-  if [ -n "${RUNPOD_PORTS:-}" ]; then
-    ports_field="$RUNPOD_PORTS"
   fi
 
   local query
@@ -302,6 +377,8 @@ get_pod_endpoint() {
       if [ -n "$pod_info" ]; then
         # RunPod REST returns SSH endpoint at .ssh.ip / .ssh.port when ready.
         read -r POD_IP POD_SSH_PORT < <(printf "%s" "$pod_info" | jq -r '(.ssh.ip // "") + " " + ((.ssh.port // "") | tostring)' 2>/dev/null)
+        POD_IP="${POD_IP//$'\r'/}"
+        POD_SSH_PORT="${POD_SSH_PORT//$'\r'/}"
         if [ "$POD_IP" = "null" ] || [ -z "$POD_IP" ]; then
           POD_IP=""
           POD_SSH_PORT=""
@@ -320,6 +397,8 @@ get_pod_endpoint() {
     fi
     POD_IP="$(printf "%s\n" "$pod_line" | awk '{print $6}')"
     POD_SSH_PORT="$(printf "%s\n" "$pod_line" | awk '{print $7}')"
+    POD_IP="${POD_IP//$'\r'/}"
+    POD_SSH_PORT="${POD_SSH_PORT//$'\r'/}"
   fi
 
   if [ -z "$POD_IP" ] || [ -z "$POD_SSH_PORT" ]; then
@@ -332,13 +411,34 @@ get_pod_endpoint() {
 # Command entry points: runpod_<command>
 # ---------------------------------------------------------------------------
 
+runpod_spend_log_has_active_entry() {
+  local pod_id="$1"
+  [ -f "$SPEND_LOG" ] || return 1
+  awk -v pod="$pod_id" '
+    $2 == pod { active = ($3 != "STOP") }
+    END { exit(active ? 0 : 1) }
+  ' "$SPEND_LOG" 2>/dev/null
+}
+
+runpod_ensure_spend_tracking_started() {
+  if runpod_spend_log_has_active_entry "$POD_ID"; then
+    return 0
+  fi
+  echo "No active spend entry for $POD_ID; recording spend start now."
+  record_spend_start
+}
+
 runpod_create() {
   local -a gpu_candidates fallback_gpus
   local candidate
 
   # Branch to spot-create path if SPOT=1
   if [ "$SPOT" = "1" ]; then
+    CREATE_RUNPOD_PORTS="$(runpod_ports)"
+    runpod_describe_ports "$CREATE_RUNPOD_PORTS"
     create_spot_pod || exit 1
+    record_spend_start
+    autosupervise_start runpod
     sleep 10
     get_pod_endpoint
     wait_for_ssh
@@ -348,7 +448,6 @@ runpod_create() {
     else
       open_tunnel_bg
     fi
-    record_spend_start
     echo ""
     if direct_access_enabled; then
       echo "✅ Spot pod ready. vLLM serving $VLLM_MODEL on http://$(effective_tailnet_hostname):$REMOTE_PORT"
@@ -362,9 +461,15 @@ runpod_create() {
 
   detect_runpod_cli
   discover_or_create_volume
+  CREATE_RUNPOD_PORTS="$(runpod_ports)"
+  runpod_describe_ports "$CREATE_RUNPOD_PORTS"
 
   if [ -z "$CREATE_RUNPOD_VOLUME_ID" ] && [ "$VOLUME_NAME" != "none" ]; then
     echo "No network volume attached — model will re-download on every boot."
+    if [ "${CREATE_CONTAINER_DISK_GB:-0}" -lt 80 ]; then
+      CREATE_CONTAINER_DISK_GB=80
+      echo "Bumping container disk to ${CREATE_CONTAINER_DISK_GB}GB for ephemeral model cache."
+    fi
   fi
 
   gpu_candidates=("$CREATE_GPU_TYPE")
@@ -396,6 +501,8 @@ runpod_create() {
 
   save_pod_id "$POD_ID"
   echo "Created pod: $POD_ID"
+  record_spend_start
+  autosupervise_start runpod
 
   sleep 10
   get_pod_endpoint
@@ -406,12 +513,13 @@ runpod_create() {
   else
     open_tunnel_bg
   fi
-  record_spend_start
-
   echo ""
   if direct_access_enabled; then
     echo "✅ Pod ready. vLLM serving $VLLM_MODEL on http://$(effective_tailnet_hostname):$REMOTE_PORT"
     echo "   Tailscale direct access is active; use '$0 tunnel' only for the legacy fallback."
+    if [ "${OLLAMA_SHIM_ENABLED:-0}" = "1" ]; then
+      echo "   Ollama shim is active on http://$(effective_tailnet_hostname):${OLLAMA_SHIM_PORT:-11434}"
+    fi
   else
     echo "✅ Pod ready. vLLM serving $VLLM_MODEL on http://localhost:$LOCAL_PORT"
   fi
@@ -419,6 +527,9 @@ runpod_create() {
   echo "Common commands:"
   if direct_access_enabled; then
     echo "  curl http://$(effective_tailnet_hostname):$REMOTE_PORT/v1/models"
+    if [ "${OLLAMA_SHIM_ENABLED:-0}" = "1" ]; then
+      echo "  curl http://$(effective_tailnet_hostname):${OLLAMA_SHIM_PORT:-11434}/api/tags"
+    fi
     echo "  $0 tunnel       # open the legacy SSH tunnel fallback"
   else
     echo "  curl http://localhost:$LOCAL_PORT/v1/models"
@@ -427,15 +538,13 @@ runpod_create() {
   echo "  $0 ssh          # shell on pod"
   echo "  $0 restart-vllm # bounce vLLM without recreating pod"
   echo "  $0 terminate    # delete pod (volume survives)"
-
-  autosupervise_start runpod
 }
 
 runpod_ssh() {
   resolve_pod_id
   detect_runpod_cli
 
-  if [ "$USE_RUNPODCTL_SSH" = "1" ] && [ "$RUNPOD_BIN" = "runpodctl" ] && runpodctl ssh --help 2>/dev/null | rg -q "connect"; then
+  if [ "$USE_RUNPODCTL_SSH" = "1" ] && [ "$RUNPOD_BIN" = "runpodctl" ] && runpodctl ssh --help 2>/dev/null | grep -q "connect"; then
     runpodctl ssh connect "$POD_ID"
     return
   fi
@@ -478,7 +587,7 @@ runpod_status() {
   detect_runpod_cli
   echo "Pod: $POD_ID"
   if [ "$RUNPOD_BIN" = "runpodctl" ]; then
-    "$RUNPOD_BIN" pod get "$POD_ID" 2>&1 | jq '{status: .desiredStatus, uptime_s: .uptimeSeconds, gpu: .machine.gpuId, dc: .machine.dataCenterId, cost: .costPerHr, ssh_ip: .ssh.ip, ssh_port: .ssh.port}' 2>/dev/null || echo "Failed to fetch pod status."
+    "$RUNPOD_BIN" pod get "$POD_ID" --include-machine 2>&1 | jq '{status: .desiredStatus, uptime_s: .uptimeSeconds, gpu: .machine.gpuId, dc: .machine.dataCenterId, cost: .costPerHr, ssh_ip: .ssh.ip, ssh_port: .ssh.port}' 2>/dev/null || echo "Failed to fetch pod status."
   else
     "$RUNPOD_BIN" pod list | awk -v pod="$POD_ID" 'NR==1 || $0 ~ pod'
   fi
@@ -511,6 +620,21 @@ runpod_status() {
       :
     else
       echo "  unreachable on localhost:$LOCAL_PORT"
+    fi
+  fi
+
+  if [ "${OLLAMA_SHIM_ENABLED:-0}" = "1" ]; then
+    echo ""
+    if direct_access_enabled; then
+      echo "Ollama shim (direct tailnet):"
+      if curl -fsS --max-time 3 "http://$(effective_tailnet_hostname):${OLLAMA_SHIM_PORT:-11434}/api/tags" 2>/dev/null | jq -r '.models[0].name // "ok"' 2>/dev/null | head -1; then
+        :
+      else
+        echo "  unreachable on http://$(effective_tailnet_hostname):${OLLAMA_SHIM_PORT:-11434}"
+      fi
+    else
+      echo "Ollama shim:"
+      echo "  not directly exposed without Tailscale; use SSH port-forward if needed"
     fi
   fi
 }
@@ -553,13 +677,17 @@ runpod_logs() {
   detect_runpod_cli
   get_pod_endpoint
   wait_for_ssh
-  local log_file="/workspace/vllm-${CREATE_POD_NAME}.log"
+  local log_file="/workspace/vllm-$(effective_tailnet_hostname).log"
+  local shim_log_file="/workspace/ollama-shim-$(effective_tailnet_hostname).log"
   ssh $SSH_OPTS -p "$POD_SSH_PORT" "root@$POD_IP" "
     if [ -f $log_file ]; then
       echo 'Tailing vLLM runtime log: $log_file (Ctrl+C to stop)...'
       tail -f $log_file
+    elif [ -f $shim_log_file ]; then
+      echo 'Tailing Ollama shim log: $shim_log_file (Ctrl+C to stop)...'
+      tail -f $shim_log_file
     else
-      echo 'No vLLM log at $log_file yet. vLLM may still be starting.'
+      echo 'No vLLM log at $log_file or shim log at $shim_log_file yet. Services may still be starting.'
       echo '(RunPod runs setup synchronously during create; if create finished cleanly, retry in 30s.)'
       exit 1
     fi
@@ -569,14 +697,13 @@ runpod_logs() {
 runpod_restart_vllm() {
   resolve_pod_id
   detect_runpod_cli
+  runpod_ensure_spend_tracking_started
+  autosupervise_start runpod
   get_pod_endpoint
   wait_for_ssh
-  local remote_env
-  remote_env="$(build_remote_env_prefix)"
-  echo "Restarting vLLM on pod (model=$VLLM_MODEL)..."
-  ssh $SSH_OPTS -p "$POD_SSH_PORT" "root@$POD_IP" \
-    "pkill -9 -f 'vllm serve' 2>/dev/null; sleep 3; ${remote_env}bash /workspace/setup-vllm.sh"
-  echo "vLLM restarted. Tunnel (if any) should resume automatically once server is up."
+  echo "Re-running remote vLLM setup on pod (model=$VLLM_MODEL)..."
+  run_remote_setup
+  echo "vLLM setup complete. Tunnel (if any) should resume automatically once server is up."
 }
 
 runpod___supervise() {

@@ -21,17 +21,24 @@ DEFAULT_RUNPOD_VOLUME_ID=""
 DEFAULT_DATA_CENTER_IDS=""
 DEFAULT_VOLUME_NAME="vllm-cache"
 DEFAULT_VOLUME_SIZE_GB="60"
-DEFAULT_VOLUME_CREATE_DC="EU-SE-1"
+DEFAULT_VOLUME_CREATE_DC="US-KS-2"
 DEFAULT_VLLM_MODEL="QuantTrio/Qwen3-Coder-30B-A3B-Instruct-AWQ"
 DEFAULT_VLLM_MAX_LEN="65536"
 
 load_env_file() {
   local env_path="$1"
   if [ -f "$env_path" ]; then
+    # Source via a CRLF-stripped temp copy so values saved with Windows line
+    # endings don't carry a trailing \r into bash variables (which silently
+    # breaks ssh -i, curl URLs, file paths, etc.).
+    local tmp
+    tmp="$(mktemp 2>/dev/null || echo "${env_path}.tmp.$$")"
+    sed 's/\r$//' "$env_path" > "$tmp"
     # shellcheck source=/dev/null
     set -a
-    . "$env_path"
+    . "$tmp"
     set +a
+    rm -f "$tmp"
   fi
 }
 
@@ -79,6 +86,7 @@ REMOTE_PORT="${REMOTE_PORT:-8000}"
 VLLM_PORT="${VLLM_PORT:-$REMOTE_PORT}"
 VLLM_MODEL="${VLLM_MODEL:-$DEFAULT_VLLM_MODEL}"
 VLLM_MAX_LEN="${VLLM_MAX_LEN:-$DEFAULT_VLLM_MAX_LEN}"
+VLLM_API_KEY="${VLLM_API_KEY:-}"
 TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
 TAILSCALE_HOSTNAME="${TAILSCALE_HOSTNAME:-}"
 TAILSCALE_STATE_FILE="${TAILSCALE_STATE_FILE:-/workspace/tailscale.state}"
@@ -124,7 +132,25 @@ pod_access_url() {
   fi
 }
 
+# Auto-detect SSH key: explicit SSH_KEY wins; otherwise probe a list of
+# common locations and pick the first that exists. runpodctl generates its
+# own key at ~/.runpod/ssh/RunPod-Key-Go and syncs the public side to the
+# RunPod account, which is the right one to use on a fresh setup.
+if [ -z "${SSH_KEY:-}" ]; then
+  for _candidate in \
+    "$HOME/.ssh/id_ed25519" \
+    "$HOME/.ssh/id_rsa" \
+    "$HOME/.runpod/ssh/RunPod-Key-Go"; do
+    if [ -f "$_candidate" ]; then
+      SSH_KEY="$_candidate"
+      break
+    fi
+  done
+fi
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
+if [ ! -f "$SSH_KEY" ]; then
+  echo "WARNING: SSH key not found at $SSH_KEY — set SSH_KEY in src/.env" >&2
+fi
 SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -i $SSH_KEY"
 RUNPOD_BIN="${RUNPOD_BIN:-}"
 USE_RUNPODCTL_SSH="${USE_RUNPODCTL_SSH:-0}"
@@ -180,7 +206,7 @@ build_remote_env_prefix() {
     TAILSCALE_HOSTNAME="$(effective_tailnet_hostname)"
   fi
 
-  for var in VLLM_MODEL VLLM_MAX_LEN VLLM_PORT VLLM_GPU_UTIL VLLM_TOOL_PARSER VLLM_REASONING_PARSER VLLM_EXTRA_ARGS TAILSCALE_AUTHKEY TAILSCALE_HOSTNAME TAILSCALE_STATE_FILE; do
+  for var in VLLM_MODEL VLLM_MAX_LEN VLLM_PORT VLLM_GPU_UTIL VLLM_TOOL_PARSER VLLM_REASONING_PARSER VLLM_EXTRA_ARGS VLLM_API_KEY OLLAMA_SHIM_ENABLED OLLAMA_SHIM_VERSION OLLAMA_SHIM_PORT OLLAMA_SHIM_BIND_HOST TAILSCALE_AUTHKEY TAILSCALE_HOSTNAME TAILSCALE_STATE_FILE; do
     value="${!var:-}"
     if [ -n "$value" ]; then
       prefix+="$var=$(printf '%q' "$value") "
@@ -191,14 +217,28 @@ build_remote_env_prefix() {
 
 run_remote_setup() {
   local setup_dest="/workspace/setup-vllm.sh"
-  local remote_env
+  local bridge_dest="/workspace/vscode-ollama-bridge.py"
+  local remote_env setup_tmp
 
   if [ -z "$CREATE_RUNPOD_VOLUME_ID" ]; then
     echo "WARNING: no network volume attached — model will not persist across pod recreations."
   fi
 
   echo "Copying setup script to pod ($setup_dest)..."
-  scp $SSH_OPTS -P "$POD_SSH_PORT" "$SCRIPT_DIR/setup-vllm.sh" "root@$POD_IP:$setup_dest"
+  setup_tmp="$(mktemp 2>/dev/null || echo "$SCRIPT_DIR/.setup-vllm.tmp.$$")"
+  sed 's/\r$//' "$SCRIPT_DIR/setup-vllm.sh" > "$setup_tmp"
+  if ! scp $SSH_OPTS -P "$POD_SSH_PORT" "$setup_tmp" "root@$POD_IP:$setup_dest"; then
+    rm -f "$setup_tmp"
+    return 1
+  fi
+  rm -f "$setup_tmp"
+
+  if [ -f "$SCRIPT_DIR/vscode-ollama-bridge.py" ]; then
+    echo "Copying Ollama bridge to pod ($bridge_dest)..."
+    if ! scp $SSH_OPTS -P "$POD_SSH_PORT" "$SCRIPT_DIR/vscode-ollama-bridge.py" "root@$POD_IP:$bridge_dest"; then
+      return 1
+    fi
+  fi
 
   remote_env="$(build_remote_env_prefix)"
   if direct_access_enabled; then
