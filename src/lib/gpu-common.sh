@@ -25,6 +25,22 @@ DEFAULT_VOLUME_CREATE_DC="US-KS-2"
 DEFAULT_VLLM_MODEL="QuantTrio/Qwen3-Coder-30B-A3B-Instruct-AWQ"
 DEFAULT_VLLM_MAX_LEN="65536"
 
+# Windows/Git Bash boundary: all CRLF normalization lives in these two
+# helpers. Values parsed from CLI/JSON output go through strip_cr; files
+# written on Windows go through crlf_stripped_copy. Don't open-code \r
+# stripping elsewhere — a missed site is how "Bad port '22008\r'" happens.
+strip_cr() {
+  printf '%s' "${1//$'\r'/}"
+}
+
+crlf_stripped_copy() {
+  # Print the path of a CRLF-stripped temp copy of $1. Caller removes it.
+  local tmp
+  tmp="$(mktemp 2>/dev/null || echo "$1.tmp.$$")"
+  sed 's/\r$//' "$1" > "$tmp"
+  printf '%s' "$tmp"
+}
+
 load_env_file() {
   local env_path="$1"
   if [ -f "$env_path" ]; then
@@ -32,8 +48,7 @@ load_env_file() {
     # endings don't carry a trailing \r into bash variables (which silently
     # breaks ssh -i, curl URLs, file paths, etc.).
     local tmp
-    tmp="$(mktemp 2>/dev/null || echo "${env_path}.tmp.$$")"
-    sed 's/\r$//' "$env_path" > "$tmp"
+    tmp="$(crlf_stripped_copy "$env_path")"
     # shellcheck source=/dev/null
     set -a
     . "$tmp"
@@ -132,26 +147,13 @@ pod_access_url() {
   fi
 }
 
-# Auto-detect SSH key: explicit SSH_KEY wins; otherwise probe a list of
-# common locations and pick the first that exists. runpodctl generates its
-# own key at ~/.runpod/ssh/RunPod-Key-Go and syncs the public side to the
-# RunPod account, which is the right one to use on a fresh setup.
-if [ -z "${SSH_KEY:-}" ]; then
-  for _candidate in \
-    "$HOME/.ssh/id_ed25519" \
-    "$HOME/.ssh/id_rsa" \
-    "$HOME/.runpod/ssh/RunPod-Key-Go"; do
-    if [ -f "$_candidate" ]; then
-      SSH_KEY="$_candidate"
-      break
-    fi
-  done
-fi
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
-if [ ! -f "$SSH_KEY" ]; then
-  echo "WARNING: SSH key not found at $SSH_KEY — set SSH_KEY in src/.env" >&2
-fi
-SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -i $SSH_KEY"
+# Vendor files may override SSH_KEY at source time (see runpod.sh's
+# runpodctl-key probe) — they must call rebuild_ssh_opts after doing so.
+rebuild_ssh_opts() {
+  SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -i $SSH_KEY"
+}
+rebuild_ssh_opts
 RUNPOD_BIN="${RUNPOD_BIN:-}"
 USE_RUNPODCTL_SSH="${USE_RUNPODCTL_SSH:-0}"
 CREATE_POD_NAME="${POD_NAME:-$DEFAULT_POD_NAME}"
@@ -225,8 +227,7 @@ run_remote_setup() {
   fi
 
   echo "Copying setup script to pod ($setup_dest)..."
-  setup_tmp="$(mktemp 2>/dev/null || echo "$SCRIPT_DIR/.setup-vllm.tmp.$$")"
-  sed 's/\r$//' "$SCRIPT_DIR/setup-vllm.sh" > "$setup_tmp"
+  setup_tmp="$(crlf_stripped_copy "$SCRIPT_DIR/setup-vllm.sh")"
   if ! scp $SSH_OPTS -P "$POD_SSH_PORT" "$setup_tmp" "root@$POD_IP:$setup_dest"; then
     rm -f "$setup_tmp"
     return 1
@@ -283,6 +284,17 @@ start_tunnel() {
   ssh $SSH_OPTS -T -N -L "$LOCAL_PORT:127.0.0.1:$REMOTE_PORT" -p "$POD_SSH_PORT" "root@$POD_IP"
 }
 
+# curl against the pod's vLLM API, adding the bearer when VLLM_API_KEY is
+# set — otherwise every status/health probe 401s and reports a healthy
+# server as unreachable.
+vllm_curl() {
+  if [ -n "$VLLM_API_KEY" ]; then
+    curl -H "Authorization: Bearer $VLLM_API_KEY" "$@"
+  else
+    curl "$@"
+  fi
+}
+
 record_spend_start() {
   # Usage: record_spend_start [explicit_rate]
   # If explicit_rate is provided, use it (vendor-supplied $/hr). Otherwise fall
@@ -305,6 +317,13 @@ record_spend_stop() {
   now="$(date +%s)"
   end_pod="${1:-$POD_ID}"
   echo "$now $end_pod STOP" >> "$SPEND_LOG"
+}
+
+# Print pod ids with a start entry and no matching STOP.
+# Same log format as compute_spend_today: <epoch> <pod_id> <rate_or_STOP>.
+spend_log_active_pods() {
+  [ -f "$SPEND_LOG" ] || return 0
+  awk '$3 != "STOP" { a[$2] = 1 } $3 == "STOP" { delete a[$2] } END { for (p in a) print p }' "$SPEND_LOG"
 }
 
 compute_spend_today() {

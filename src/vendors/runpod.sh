@@ -2,6 +2,17 @@
 # vendors/runpod.sh — RunPod-specific functions and command entry points.
 # Sourced by gpu.sh after gpu-common.sh. Requires SCRIPT_DIR to be set.
 
+# runpodctl generates its own key at ~/.runpod/ssh/RunPod-Key-Go and syncs
+# the public side to the RunPod account — on a fresh (typically Windows)
+# setup it's the only key registered. Only used when the default is absent.
+if [ ! -f "$SSH_KEY" ] && [ -f "$HOME/.runpod/ssh/RunPod-Key-Go" ]; then
+  SSH_KEY="$HOME/.runpod/ssh/RunPod-Key-Go"
+  rebuild_ssh_opts
+fi
+if [ ! -f "$SSH_KEY" ]; then
+  echo "WARNING: SSH key not found at $SSH_KEY — set SSH_KEY in src/.env" >&2
+fi
+
 detect_runpod_cli() {
   if [ -n "$RUNPOD_BIN" ]; then
     return
@@ -157,7 +168,7 @@ runpod_graphql() {
 runpod_ports_public_requested() {
   local ports="$1" part trimmed
   local -a runpod_port_parts
-  ports="${ports//$'\r'/}"
+  ports="$(strip_cr "$ports")"
   IFS=',' read -r -a runpod_port_parts <<< "$ports"
   for part in "${runpod_port_parts[@]}"; do
     trimmed="$(printf '%s' "$part" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -170,7 +181,7 @@ runpod_ports_public_requested() {
 
 runpod_validate_ports() {
   local ports="$1"
-  ports="${ports//$'\r'/}"
+  ports="$(strip_cr "$ports")"
   if [ -z "$ports" ]; then
     echo "ERROR: RunPod ports resolved to an empty string." >&2
     return 1
@@ -206,8 +217,10 @@ runpod_ports() {
   else
     ports="22/tcp"
   fi
-  ports="${ports//$'\r'/}"
-  runpod_validate_ports "$ports"
+  ports="$(strip_cr "$ports")"
+  # The || return matters: without it a validation failure would be masked
+  # by printf's exit 0 whenever the caller isn't running under set -e.
+  runpod_validate_ports "$ports" || return 1
   printf '%s' "$ports"
 }
 
@@ -288,6 +301,9 @@ EOF
     return 1
   fi
 
+  # The create response already carries the real rate — use it for the spend
+  # log instead of re-querying later (costPerHr can lag on a fresh pod).
+  CREATED_COST_PER_HR="$(printf "%s" "$response" | jq -r '.data.podRentInterruptable.costPerHr // empty' 2>/dev/null)"
   POD_ID="$new_pod_id"
   save_pod_id "$POD_ID"
   echo "Created spot pod: $POD_ID"
@@ -349,6 +365,7 @@ EOF
 
   new_pod_id="$(printf "%s" "$response" | jq -r '.data.podFindAndDeployOnDemand.id // empty' 2>/dev/null)"
   if [ -n "$new_pod_id" ]; then
+    CREATED_COST_PER_HR="$(printf "%s" "$response" | jq -r '.data.podFindAndDeployOnDemand.costPerHr // empty' 2>/dev/null)"
     POD_ID="$new_pod_id"
     return 0
   fi
@@ -377,8 +394,8 @@ get_pod_endpoint() {
       if [ -n "$pod_info" ]; then
         # RunPod REST returns SSH endpoint at .ssh.ip / .ssh.port when ready.
         read -r POD_IP POD_SSH_PORT < <(printf "%s" "$pod_info" | jq -r '(.ssh.ip // "") + " " + ((.ssh.port // "") | tostring)' 2>/dev/null)
-        POD_IP="${POD_IP//$'\r'/}"
-        POD_SSH_PORT="${POD_SSH_PORT//$'\r'/}"
+        POD_IP="$(strip_cr "$POD_IP")"
+        POD_SSH_PORT="$(strip_cr "$POD_SSH_PORT")"
         if [ "$POD_IP" = "null" ] || [ -z "$POD_IP" ]; then
           POD_IP=""
           POD_SSH_PORT=""
@@ -397,8 +414,8 @@ get_pod_endpoint() {
     fi
     POD_IP="$(printf "%s\n" "$pod_line" | awk '{print $6}')"
     POD_SSH_PORT="$(printf "%s\n" "$pod_line" | awk '{print $7}')"
-    POD_IP="${POD_IP//$'\r'/}"
-    POD_SSH_PORT="${POD_SSH_PORT//$'\r'/}"
+    POD_IP="$(strip_cr "$POD_IP")"
+    POD_SSH_PORT="$(strip_cr "$POD_SSH_PORT")"
   fi
 
   if [ -z "$POD_IP" ] || [ -z "$POD_SSH_PORT" ]; then
@@ -412,12 +429,7 @@ get_pod_endpoint() {
 # ---------------------------------------------------------------------------
 
 runpod_spend_log_has_active_entry() {
-  local pod_id="$1"
-  [ -f "$SPEND_LOG" ] || return 1
-  awk -v pod="$pod_id" '
-    $2 == pod { active = ($3 != "STOP") }
-    END { exit(active ? 0 : 1) }
-  ' "$SPEND_LOG" 2>/dev/null
+  spend_log_active_pods | grep -qx "$1"
 }
 
 runpod_ensure_spend_tracking_started() {
@@ -430,14 +442,24 @@ runpod_ensure_spend_tracking_started() {
 
 runpod_create() {
   local -a gpu_candidates fallback_gpus
-  local candidate
+  local candidate stale_pods
+  CREATED_COST_PER_HR=""
+
+  # A leftover active entry (e.g. from a failed create that was never
+  # terminated) keeps counting toward today's budget and can trip the
+  # supervisor early on the new pod.
+  stale_pods="$(spend_log_active_pods)"
+  if [ -n "$stale_pods" ]; then
+    echo "WARNING: spend log has active entries for pod(s): $(printf '%s' "$stale_pods" | tr '\n' ' ')"
+    echo "         Terminate them (or mark STOP in $SPEND_LOG) or they keep accruing toward today's budget."
+  fi
 
   # Branch to spot-create path if SPOT=1
   if [ "$SPOT" = "1" ]; then
     CREATE_RUNPOD_PORTS="$(runpod_ports)"
     runpod_describe_ports "$CREATE_RUNPOD_PORTS"
     create_spot_pod || exit 1
-    record_spend_start
+    record_spend_start "$CREATED_COST_PER_HR"
     autosupervise_start runpod
     sleep 10
     get_pod_endpoint
@@ -501,7 +523,7 @@ runpod_create() {
 
   save_pod_id "$POD_ID"
   echo "Created pod: $POD_ID"
-  record_spend_start
+  record_spend_start "$CREATED_COST_PER_HR"
   autosupervise_start runpod
 
   sleep 10
@@ -609,14 +631,14 @@ runpod_status() {
   echo ""
   if direct_access_enabled; then
     echo "vLLM (direct tailnet):"
-    if curl -fsS --max-time 3 "$(pod_access_url)/v1/models" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null | head -1; then
+    if vllm_curl -fsS --max-time 3 "$(pod_access_url)/v1/models" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null | head -1; then
       :
     else
       echo "  unreachable on $(pod_access_url)"
     fi
   else
     echo "vLLM (via tunnel):"
-    if curl -fsS --max-time 3 "http://localhost:$LOCAL_PORT/v1/models" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null | head -1; then
+    if vllm_curl -fsS --max-time 3 "http://localhost:$LOCAL_PORT/v1/models" 2>/dev/null | jq -r '.data[0].id' 2>/dev/null | head -1; then
       :
     else
       echo "  unreachable on localhost:$LOCAL_PORT"
@@ -653,12 +675,12 @@ runpod_health() {
 
   # Probe vLLM directly when tailnet access is enabled; otherwise probe the local tunnel URL.
   if direct_access_enabled; then
-    if ! curl -fsS --max-time 5 "$(pod_access_url)/v1/models" >/dev/null 2>&1; then
+    if ! vllm_curl -fsS --max-time 5 "$(pod_access_url)/v1/models" >/dev/null 2>&1; then
       echo "vllm-unreachable (uptime=${uptime}s)"
       return 2
     fi
   else
-    if ! curl -fsS --max-time 5 "http://localhost:$LOCAL_PORT/v1/models" >/dev/null 2>&1; then
+    if ! vllm_curl -fsS --max-time 5 "http://localhost:$LOCAL_PORT/v1/models" >/dev/null 2>&1; then
       echo "vllm-unreachable (uptime=${uptime}s)"
       return 2
     fi

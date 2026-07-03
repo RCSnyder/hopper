@@ -16,13 +16,15 @@ OLLAMA_SHIM_ENABLED="${OLLAMA_SHIM_ENABLED:-0}"
 OLLAMA_SHIM_VERSION="${OLLAMA_SHIM_VERSION:-0.6.4}"
 OLLAMA_SHIM_PORT="${OLLAMA_SHIM_PORT:-11434}"
 OLLAMA_SHIM_BIND_HOST="${OLLAMA_SHIM_BIND_HOST:-127.0.0.1}"
-OLLAMA_SHIM_LOG="${OLLAMA_SHIM_LOG:-$VOLUME_MOUNT_PATH/ollama-shim-${TAILSCALE_HOSTNAME}.log}"
-OLLAMA_SHIM_DIR="${OLLAMA_SHIM_DIR:-$VOLUME_MOUNT_PATH/ollama-shim}"
 # Free-form extra flags appended to vllm serve. Used for hardware-specific
 # workarounds (e.g. --gdn-prefill-backend triton on CUDA<12.6 + Hopper/Ampere).
 VLLM_EXTRA_ARGS="${VLLM_EXTRA_ARGS:-}"
 TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
 TAILSCALE_HOSTNAME="${TAILSCALE_HOSTNAME:-$(hostname -s 2>/dev/null || hostname)}"
+# Derived from TAILSCALE_HOSTNAME — must stay below its default or set -u
+# kills a manual `bash setup-vllm.sh` run on the pod.
+OLLAMA_SHIM_LOG="${OLLAMA_SHIM_LOG:-$VOLUME_MOUNT_PATH/ollama-shim-${TAILSCALE_HOSTNAME}.log}"
+OLLAMA_SHIM_DIR="${OLLAMA_SHIM_DIR:-$VOLUME_MOUNT_PATH/ollama-shim}"
 # Per-pod files so multiple pods sharing this network volume don't overwrite each other.
 VLLM_LOG="${VLLM_LOG:-$VOLUME_MOUNT_PATH/vllm-${TAILSCALE_HOSTNAME}.log}"
 TAILSCALE_STATE_FILE="${TAILSCALE_STATE_FILE:-$VOLUME_MOUNT_PATH/tailscale-${TAILSCALE_HOSTNAME}.state}"
@@ -155,7 +157,7 @@ install_ollama_shim_if_enabled() {
 
   local bridge_src="/workspace/vscode-ollama-bridge.py"
   if [ ! -f "$bridge_src" ]; then
-    echo "ERROR: $bridge_src missing — gpu-common.sh should have copied it."
+    echo "WARNING: $bridge_src missing — only the RunPod setup path copies it. Skipping Ollama bridge."
     return 1
   fi
 
@@ -163,7 +165,7 @@ install_ollama_shim_if_enabled() {
   cp "$bridge_src" "$OLLAMA_SHIM_DIR/bridge.py"
 
   if [ ! -d "$OLLAMA_SHIM_DIR/.venv" ]; then
-    python3 -m venv "$OLLAMA_SHIM_DIR/.venv"
+    python3 -m venv "$OLLAMA_SHIM_DIR/.venv" || return 1
   fi
 
   # Minimal deps: bridge.py only uses fastapi, httpx, uvicorn.
@@ -327,13 +329,17 @@ main() {
   ensure_cache_dirs
   start_tailscale_if_configured
   install_vllm_if_missing
-  install_ollama_shim_if_enabled
   stop_existing_vllm
   stop_existing_ollama_shim
   serve_model
   wait_until_serving
-  start_ollama_shim
-  wait_for_ollama_shim
+  # Shim is optional: never let its failure take down a serving vLLM.
+  if install_ollama_shim_if_enabled; then
+    start_ollama_shim
+    wait_for_ollama_shim || echo "WARNING: Ollama bridge failed to start — vLLM is up; check $OLLAMA_SHIM_LOG."
+  else
+    echo "WARNING: Ollama bridge install failed — continuing without it."
+  fi
   echo "=== Setup complete ==="
 }
 
