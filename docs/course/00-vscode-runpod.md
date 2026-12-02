@@ -141,7 +141,7 @@ What this does, in order:
 1. Picks an A100 80GB on RunPod, attaches a 60GB network volume named `vllm-cache` (created on first run).
 2. SSHs in, copies `setup-vllm.sh` and `vscode-ollama-bridge.py` to the pod.
 3. Installs vLLM, joins Tailscale as `vllm-qwen27b`, starts vLLM on `:8000` and the bridge on `:11434`.
-4. Records spend start and launches the supervisor in a tmux session named `guard`.
+4. Records spend start and, if `tmux` is installed, launches the supervisor in a tmux session named `guard`. Git for Windows has no tmux, so on Git Bash the supervisor is off (you'll see an `AUTO_SUPERVISE` warning): run `./src/gpu.sh runpod terminate` yourself before your daily cap, or run Hopper inside WSL where tmux is available.
 
 First boot takes 8–15 minutes (model download + JIT compile). On reruns with the network volume attached, it's 1–2 minutes.
 
@@ -185,7 +185,7 @@ When you're done for the day:
 PROFILE=qwen3.6-27b-4b ./src/gpu.sh runpod terminate
 ```
 
-The network volume survives, so the next `create` reuses the downloaded model. The supervisor would also terminate automatically once `DAILY_BUDGET` or `DAILY_HOURS` is hit.
+The network volume survives, so the next `create` reuses the downloaded model. Where the supervisor runs (WSL or macOS/Linux with tmux; not Git Bash), it also terminates the pod automatically once `DAILY_BUDGET` or `DAILY_HOURS` is hit.
 
 ## Recovery from a broken create
 
@@ -201,7 +201,7 @@ This re-copies the setup script and bridge, re-joins Tailscale, restarts vLLM, a
 
 You now have the same architecture lessons 01–06 build up to, just from a Windows + VS Code starting point. Skim these if you want the conceptual background:
 
-- [Lesson 01 — tmux](01-tmux.md): why the agent loop survives terminal closes (works the same in Git Bash).
+- [Lesson 01 — tmux](01-tmux.md): why the agent loop survives terminal closes (needs WSL on Windows; Git Bash has no tmux, so the budget supervisor stays off there).
 - [Lesson 02 — Tailscale](02-tailscale.md): how MagicDNS turns `vllm-qwen27b` into a routable hostname.
 - [Lesson 04 — `gpu.sh`](04-gpu-sh.md): the dispatcher, profiles, and supervisor in detail.
 

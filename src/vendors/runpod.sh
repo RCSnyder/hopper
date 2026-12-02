@@ -205,6 +205,19 @@ EOF
       echo "ERROR: public RunPod ports require VLLM_API_KEY so vLLM enforces bearer auth." >&2
       return 1
     fi
+    # The Ollama bridge injects VLLM_API_KEY into every backend request and
+    # has no client auth, so publishing it is an unauthenticated vLLM proxy.
+    # (Tailnet peers can reach the bridge without the key by design.)
+    local shim_port="${OLLAMA_SHIM_PORT:-11434}" pp
+    local -a pub_parts
+    IFS=',' read -r -a pub_parts <<< "$ports"
+    for pp in "${pub_parts[@]}"; do
+      pp="$(printf '%s' "$pp" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s#/.*##')"
+      if [ "$pp" = "$shim_port" ]; then
+        echo "ERROR: port $shim_port is the Ollama bridge; it has no client auth and would expose vLLM without the key. Remove it from RUNPOD_PORTS." >&2
+        return 1
+      fi
+    done
   fi
 }
 

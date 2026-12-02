@@ -271,9 +271,12 @@ wait_until_serving() {
   echo "Waiting for vLLM to serve (first start may take ~3-10 min for model download + compile)..."
   local i max=60  # up to 30 min (60 * 30s)
   for i in $(seq 1 $max); do
-    if curl -fsS --max-time 3 "http://$VLLM_PROBE_HOST:$VLLM_PORT/v1/models" >/dev/null 2>&1; then
+    # /health is unauthenticated even with --api-key; /v1/models would 401.
+    if curl -fsS --max-time 3 "http://$VLLM_PROBE_HOST:$VLLM_PORT/health" >/dev/null 2>&1; then
       echo "vLLM serving on port $VLLM_PORT."
-      curl -s "http://$VLLM_PROBE_HOST:$VLLM_PORT/v1/models" | head -c 300
+      local -a auth=()
+      [ -n "${VLLM_API_KEY:-}" ] && auth=(-H "Authorization: Bearer $VLLM_API_KEY")
+      curl -s "${auth[@]}" "http://$VLLM_PROBE_HOST:$VLLM_PORT/v1/models" | head -c 300
       echo ""
       return 0
     fi
@@ -330,7 +333,7 @@ main() {
   start_tailscale_if_configured
   install_vllm_if_missing
   stop_existing_vllm
-  stop_existing_ollama_shim
+  if [ "$OLLAMA_SHIM_ENABLED" = "1" ]; then stop_existing_ollama_shim; fi
   serve_model
   wait_until_serving
   # Shim is optional: never let its failure take down a serving vLLM.
